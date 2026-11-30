@@ -1,4 +1,4 @@
-"""Main 6 - Robustesse : que devient l'estimation quand une proportion epsilon de voitures est aberrante ?
+"""Main 9 - Robustesse : que devient l'estimation quand une proportion epsilon de voitures est aberrante ?
 (une voiture aberrante a une vitesse quelconque entre 0 et 1,5 · V_LIMITE ; voir src/vitesse/outliers.py)
 
 Deux graphiques :
@@ -113,7 +113,7 @@ def main():
 
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
-    fig.savefig(dossier / "06_robustesse.png", dpi=150)
+    fig.savefig(dossier / "09_robustesse.png", dpi=150)
     if AFFICHER:
         plt.show()
 

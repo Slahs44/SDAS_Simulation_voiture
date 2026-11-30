@@ -707,7 +707,7 @@ Pourquoi ce modèle :
    pas « a-t-il retrouvé toutes les voitures de `last_mask` ».
 2. **Les moindres carrés sont aplatis vers 67,5 km/h**, la moyenne de $\mathcal U(0\,;\,135)$ : la courbe estimée est
    tirée vers le bas là où $P(x)$ est élevée, et vers le haut là où elle est faible (fin du tronçon à 35 km/h).
-   C'est bien visible sur la figure de `main_06`.
+   C'est bien visible sur la figure de `main_09`.
 
 ### 7.4 L'interrupteur $\varepsilon = 0$ et la graine
 
@@ -739,7 +739,7 @@ aberrantes, et elle ne vaut que pour les estimateurs sans biais, alors que la co
 3. **Rendre l'estimateur robuste** et vérifier deux choses : il reste près de la référence quand $\varepsilon$
    augmente, et il ne perd presque rien à $\varepsilon = 0$ (environ 95 % d'efficacité sur un bruit gaussien).
 
-### 7.6 Premiers résultats (`main_06_robustesse.py`, graine 42)
+### 7.6 Premiers résultats (`main_09_robustesse.py`, graine 42)
 
 Estimateur `"sigma_constant"` (moindres carrés), 1000 voitures, 100 simulations par point. RMSE de la courbe en km/h :
 
@@ -776,7 +776,7 @@ Tout est dans des fichiers **à part**, plus deux petites modifications rétro-c
 | `src/vitesse/measurements.py` | `simulate_speeds(..., outliers=None)` : un paramètre optionnel (sans lui, rien ne change) |
 | `src/vitesse/__init__.py` | exporte `Outliers` |
 | `tests/test_outliers.py` | **nouveau** : 11 tests (dont l'interrupteur $\varepsilon = 0$) |
-| `tests/mains/main_06_robustesse.py` | **nouveau** : figure `figures/06_robustesse.png` |
+| `tests/mains/main_09_robustesse.py` | **nouveau** : figure `figures/09_robustesse.png` |
 
 Pour l'activer dans un main existant (par exemple `main_04`), il suffit d'ajouter `EPSILON = 0.0` dans les
 PARAMETRES, puis de passer `outliers=Outliers(EPSILON, V_LIMITE, rng)` à `simulate_speeds`. Avec `EPSILON = 0.0`,
@@ -784,7 +784,7 @@ le main donne exactement les mêmes résultats qu'avant.
 
 À ajouter au README au moment du merge :
 - tableau du code : `outliers.py` — classe `Outliers` : valeurs aberrantes uniformes entre 0 et 1,5 · V_LIMITE, proportion $\varepsilon$ ;
-- utilisation : `python tests/mains/main_06_robustesse.py   # robustesse : erreur en fonction de la proportion de valeurs aberrantes`.
+- utilisation : `python tests/mains/main_09_robustesse.py   # robustesse : erreur en fonction de la proportion de valeurs aberrantes`.
 
 **Sources** : Huber (1964), *Robust estimation of a location parameter* ; Hinich & Talwar (1975) ; Fischler & Bolles
 (1981), RANSAC ; Yu & Yao, [*Robust linear regression: a review and comparison*](https://ar5iv.arxiv.org/html/1404.6274).
