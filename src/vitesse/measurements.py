@@ -33,14 +33,18 @@ def generate_positions(n_points, length, rng):
     return rng.uniform(0.0, length, n_points)
 
 
-def simulate_speeds(polynomial, noise, x):
+def simulate_speeds(polynomial, noise, x, outliers=None):
     """Simule les vitesses mesurées aux positions x :
 
             vitesse mesurée = vraie vitesse v(x) + bruit
 
     polynomial : un SpeedPolynomial (la vraie vitesse)
     noise      : un Noise (le bruit)
-    x          : tableau des positions [m]"""
+    x          : tableau des positions [m]
+    outliers   : None (par défaut) ou un Outliers (outliers.py) : une proportion epsilon de voitures aberrantes
+                 (arrêts, gros excès). Avec None ou epsilon = 0, le résultat est exactement le même qu'avant."""
     vraie_vitesse = polynomial.speed(x)
     bruit = noise.sample(len(x))          # un tirage de bruit par position
-    return vraie_vitesse + bruit
+    if outliers is None:
+        return vraie_vitesse + bruit
+    return outliers.apply(vraie_vitesse, bruit)

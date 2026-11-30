@@ -644,3 +644,147 @@ $(84{,}71 ;\ 5{,}00 ;\ -9{,}71)$.
 | Estimer $\hat{\mathbf c}$ (méthodes 1 et 2) | `src/vitesse/maximum_likelihood.py` | `MaximumLikelihood.fit`, `.speed` |
 | Simuler puis estimer | `tests/mains/main_04_maximum_vraisemblance.py` | `main()` |
 | Comparer les deux méthodes sur un même graphe | `tests/mains/main_05_comparaison_estimateurs.py` | `main()` |
+
+---
+---
+
+## 7. [Partie à part, à brancher plus tard] Valeurs aberrantes et robustesse
+
+> **Statut.** Cette partie est indépendante de tout ce qui précède. Tant que $\varepsilon = 0$ (valeur par défaut),
+> elle ne change **rien** : les simulations, les figures et les tests des sections 0 à 6 sont identiques au bit près.
+> Elle est prévue pour être activée une fois l'estimateur validé sur données propres (biais, variance, BCR).
+
+### 7.1 L'idée : le modèle de contamination de Huber
+
+Dans la réalité, quelques voitures ne suivent pas du tout le profil de vitesse : une voiture **arrêtée** ou très
+lente (bouchon, feu, voiture garée), ou un conducteur en **gros excès de vitesse**. Ce sont des **valeurs
+aberrantes**. Le modèle standard pour les simuler est le *modèle de contamination* de Huber (1964) : chaque
+mesure vient du modèle propre avec la probabilité $1 - \varepsilon$, et d'une autre loi $h$ avec la probabilité
+$\varepsilon$ :
+
+$$
+v_i \sim (1 - \varepsilon)\cdot\mathcal N\left(P(x_i),\ \sigma_i^2\right) + \varepsilon \cdot h
+$$
+
+### 7.2 Notre choix : un « fond uniforme »
+
+On prend pour $h$ la loi **uniforme** entre 0 et $1{,}5 \cdot v_{max}$, où $v_{max}$ est la limite de vitesse du
+tronçon (`V_LIMITE`). Pour chaque voiture $i$, indépendamment des autres, on tire deux nombres :
+
+| Tirage | Loi | Rôle |
+|---|---|---|
+| $A_i$ | Bernoulli($\varepsilon$) | la voiture est-elle aberrante ? |
+| $U_i$ | $\mathcal U(0\,;\,1{,}5\, v_{max})$ | sa vitesse si elle est aberrante |
+
+$$
+v_i =
+\begin{cases}
+P(x_i) + b_i, \quad b_i \sim \mathcal N(0, \sigma_i^2) & \text{voiture normale (probabilité } 1 - \varepsilon) \\
+U_i & \text{voiture aberrante (probabilité } \varepsilon)
+\end{cases}
+$$
+
+Avec $v_{max} = 90$ km/h, une voiture aberrante a une vitesse entre 0 (arrêtée) et 135 km/h (gros excès).
+**Le seul paramètre à choisir est $\varepsilon$.**
+
+Pourquoi ce modèle :
+- **une seule loi** couvre à la fois les arrêts et les excès, sans autre paramètre ;
+- sa densité est **constante**, $h(v) = 1 / (1{,}5\, v_{max})$ : c'est le cas le plus simple pour un estimateur qui
+  modélise les valeurs aberrantes (algorithme EM, RANSAC) ;
+- les valeurs aberrantes sont **dispersées** : elles ne forment pas une autre courbe, alors que les voitures
+  normales sont concentrées autour de $P(x)$. On peut donc tester des $\varepsilon$ **très élevés** : les méthodes
+  qui cherchent « la courbe portée par le plus de voitures » (RANSAC, Tukey avec un bon départ) peuvent aller
+  au-delà de 50 % de valeurs aberrantes. (La limite de 50 % ne vaut que pour des valeurs aberrantes regroupées
+  qui imitent une autre courbe.)
+- pas besoin d'ajouter le bruit capteur $b_i$ à une voiture aberrante : sa vitesse est déjà entièrement aléatoire,
+  et elle n'est jamais négative.
+
+### 7.3 Deux conséquences à connaître
+
+1. **Une partie des voitures « aberrantes » tombe sur la courbe.** Sur une portion à 80 km/h, la probabilité qu'une
+   vitesse uniforme sur $[0, 135]$ tombe à moins de $\pm 15$ km/h ($3\sigma$) de la courbe vaut $30/135 \approx 22\,\%$.
+   Ces voitures sont inoffensives et indétectables : pour juger un estimateur, on regarde l'**erreur de la courbe**,
+   pas « a-t-il retrouvé toutes les voitures de `last_mask` ».
+2. **Les moindres carrés sont aplatis vers 67,5 km/h**, la moyenne de $\mathcal U(0\,;\,135)$ : la courbe estimée est
+   tirée vers le bas là où $P(x)$ est élevée, et vers le haut là où elle est faible (fin du tronçon à 35 km/h).
+   C'est bien visible sur la figure de `main_06`.
+
+### 7.4 L'interrupteur $\varepsilon = 0$ et la graine
+
+- $\varepsilon = 0$ : `Outliers.apply` sort **avant tout tirage**. Le générateur `rng` n'est pas touché : positions,
+  $\sigma_i$, bruit **et la suite du programme** sont identiques au bit près (test
+  `test_epsilon_zero_gives_exactly_the_current_simulation`).
+- $\varepsilon > 0$ : les 2 tirages ci-dessus se font **après** le bruit. Avec la même graine, les données propres
+  restent les mêmes et **seules les voitures aberrantes changent** : on peut comparer propre / contaminé point par
+  point, sur exactement les mêmes voitures.
+
+```python
+aberrants = Outliers(rate=0.2, v_max=V_LIMITE, rng=rng)    # 20 % de voitures aberrantes
+v = simulate_speeds(vrai, bruit, x, outliers=aberrants)    # outliers=None (défaut) : comme avant
+aberrants.last_mask                                        # True pour les voitures aberrantes
+```
+
+### 7.5 La BCR et la robustesse : deux étapes séparées
+
+On **ne recalcule pas** de BCR avec les données contaminées : elle supposerait de connaître la loi des valeurs
+aberrantes, et elle ne vaut que pour les estimateurs sans biais, alors que la contamination crée du biais
+(l'aplatissement vers 67,5 km/h). La démarche classique :
+
+1. **Données propres** ($\varepsilon = 0$) : on valide l'estimateur contre la BCR (sections 5 et 6), calculée avec le
+   **vrai** $\sigma$ de la simulation (le $\hat\sigma$ estimé sur des données contaminées est gonflé par les valeurs
+   aberrantes).
+2. **Données contaminées** : on trace l'erreur (biais, RMSE) en fonction de $\varepsilon$, par Monte-Carlo, avec
+   l'erreur à $\varepsilon = 0$ comme ligne de référence. On regarde aussi le *point de rupture* (la proportion de
+   valeurs aberrantes à partir de laquelle l'estimateur peut partir n'importe où : 0 % pour les moindres carrés).
+3. **Rendre l'estimateur robuste** et vérifier deux choses : il reste près de la référence quand $\varepsilon$
+   augmente, et il ne perd presque rien à $\varepsilon = 0$ (environ 95 % d'efficacité sur un bruit gaussien).
+
+### 7.6 Premiers résultats (`main_06_robustesse.py`, graine 42)
+
+Estimateur `"sigma_constant"` (moindres carrés), 1000 voitures, 100 simulations par point. RMSE de la courbe en km/h :
+
+| $\varepsilon$ | 0 % | 1 % | 2 % | 5 % | 10 % | 20 % | 30 % | 50 % |
+|---|---|---|---|---|---|---|---|---|
+| RMSE | 0,38 | 0,52 | 0,70 | 1,19 | 2,04 | 3,76 | 5,47 | 9,01 |
+
+Les moindres carrés ne sont **pas robustes** : l'erreur croît à peu près linéairement avec $\varepsilon$, et elle est
+déjà multipliée par 3 à 5 %.
+
+### 7.7 Rendre l'estimateur robuste : la méthode prévue
+
+Tous les estimateurs envisagés reviennent à votre $\hat{\mathbf c} = \mathbf M^{-1}\mathbf w$, avec un **poids**
+$\omega_i$ par voiture ($\mathbf M_{n,m} = \sum_i \omega_i P_n(x_i) P_m(x_i)$, $\mathbf w_n = \sum_i \omega_i P_n(x_i) v_i$),
+recalculé en boucle (moindres carrés repondérés itérativement). Avec le résidu $r_i = v_i - \hat v(x_i)$, l'échelle
+robuste $\hat\sigma_{rob} = \text{médiane}(|r_i|) / 0{,}6745$ et le résidu standardisé $e_i = r_i / \hat\sigma_{rob}$ :
+
+1. **Départ** : quelques tours de Huber, $\omega_i = \min(1, k/|e_i|)$ avec $k = 1{,}345$ (convexe : une seule
+   solution, quel que soit le point de départ). Pour des $\varepsilon$ très élevés (au-delà de 20 à 30 %), partir
+   plutôt de RANSAC, qui trouve la courbe portée par le plus de voitures même si elles sont minoritaires.
+2. **Fixer** $\hat\sigma_{rob}$ à partir des résidus de ce départ.
+3. **Boucle** avec un poids qui écarte les voitures loin de la courbe, jusqu'à ce que $\hat{\mathbf c}$ ne bouge plus :
+   - **rejet dur** (Talwar) : $\omega_i = 1$ si $|e_i| < c$, sinon 0, avec $c \approx 3$. Sur les voitures gardées,
+     c'est exactement l'estimateur du TP2. Arrêter quand l'ensemble des voitures gardées ne change plus ;
+   - ou **Tukey** : $\omega_i = (1 - (e_i/c)^2)^2$ si $|e_i| < c$, sinon 0, avec $c = 4{,}685$ (poids progressif).
+
+### 7.8 Comment brancher cette partie (au moment du merge)
+
+Tout est dans des fichiers **à part**, plus deux petites modifications rétro-compatibles :
+
+| Fichier | Changement |
+|---|---|
+| `src/vitesse/outliers.py` | **nouveau** : classe `Outliers` |
+| `src/vitesse/measurements.py` | `simulate_speeds(..., outliers=None)` : un paramètre optionnel (sans lui, rien ne change) |
+| `src/vitesse/__init__.py` | exporte `Outliers` |
+| `tests/test_outliers.py` | **nouveau** : 11 tests (dont l'interrupteur $\varepsilon = 0$) |
+| `tests/mains/main_06_robustesse.py` | **nouveau** : figure `figures/06_robustesse.png` |
+
+Pour l'activer dans un main existant (par exemple `main_04`), il suffit d'ajouter `EPSILON = 0.0` dans les
+PARAMETRES, puis de passer `outliers=Outliers(EPSILON, V_LIMITE, rng)` à `simulate_speeds`. Avec `EPSILON = 0.0`,
+le main donne exactement les mêmes résultats qu'avant.
+
+À ajouter au README au moment du merge :
+- tableau du code : `outliers.py` — classe `Outliers` : valeurs aberrantes uniformes entre 0 et 1,5 · V_LIMITE, proportion $\varepsilon$ ;
+- utilisation : `python tests/mains/main_06_robustesse.py   # robustesse : erreur en fonction de la proportion de valeurs aberrantes`.
+
+**Sources** : Huber (1964), *Robust estimation of a location parameter* ; Hinich & Talwar (1975) ; Fischler & Bolles
+(1981), RANSAC ; Yu & Yao, [*Robust linear regression: a review and comparison*](https://ar5iv.arxiv.org/html/1404.6274).
