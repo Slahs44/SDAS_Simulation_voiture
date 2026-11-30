@@ -26,9 +26,9 @@ COEFS_LIBRES = None                     # None = calcul automatique ; ou une lis
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 100                          # nombre de points mesurés (= de voitures) d'UN échantillon
 N_TIRAGES = 1000                        # nombre d'échantillons (tirages du bruit) pour les nuages de coefficients
-POSITIONS = "regulieres"                # "regulieres" (comme le TP), "irregulieres" (x = L·u², plus serrées au début)
+POSITIONS = "aleatoires"                # "regulieres" (comme le TP), "irregulieres" (x = L·u², plus serrées au début)
                                         # ou "aleatoires" (uniformes sur [0, L], tirées une seule fois)
-ESTIMATEUR = "sigma_constant"           # "sigma_variable" (sigma_i connus) ou "sigma_constant" (TP2)
+ESTIMATEUR = "sigma_variable"           # "sigma_variable" (sigma_i connus) ou "sigma_constant" (TP2)
 D_ESTIME = D                            # degré utilisé pour l'estimation
 VISU_BCR = 2                            # 0 : nuages seuls ; 1 : + points tirés selon Normale(c, BCR) ;
                                         # 2 : + ellipses de la BCR (1 et 3 écarts-types)

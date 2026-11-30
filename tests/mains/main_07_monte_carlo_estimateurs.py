@@ -32,7 +32,7 @@ COEFS_LIBRES = None                     # None = calcul automatique ; ou une lis
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 10000                         # nombre de points mesurés (= de voitures) par nuage
 N_C = 100                              # nombre de répétitions du main 5 (= de nuages de points)
-NB_SIGMA_PRECISION = 1                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
+NB_SIGMA_PRECISION = 3                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
 D_ESTIME = D                            # degré utilisé pour l'estimation (essaie D-1 : un biais apparaît)
 GRAINE = None                         # graine du 1er nuage ; le nuage k utilise GRAINE + k

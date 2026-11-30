@@ -19,8 +19,8 @@ VL = 35.0                               # vitesse à la fin du tronçon [km/h] (
 V_LIMITE = 90.0                         # limite de vitesse du tronçon [km/h]
 D = 6                                   # degré du polynôme
 COEFS_LIBRES = None                     # None = calcul automatique ; ou une liste [c2, ..., cd]
-ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
-N_POINTS = 1000                          # nombre de points mesurés (= de voitures)
+ALPHA1, ALPHA2 = 2.0, 45.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
+N_POINTS = 10000                          # nombre de points mesurés (= de voitures)
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
 D_ESTIME = D                            # degré utilisé pour l'estimation (en vrai il est « connu » : = D ; essaie D+1 ou D-1)
 GRAINE = None                           # None = aléatoire (graine affichée) ; un entier = reproductible

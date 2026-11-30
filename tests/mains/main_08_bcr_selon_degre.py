@@ -7,13 +7,19 @@ Pour chaque degré d de 2 à D_MAX, on refait le main 7 :
     et la BCR (I_F^-1 = M_tilde^-1 du vrai modèle, sigma_i connus), moyennée sur les N_C nuages.
 Graphe : une case par coefficient c_n ; en abscisse le degré d (c_n n'existe que si n <= d) ; en ordonnée
 (échelle log) la BCR (ligne) et la variance de chaque estimateur avec sa barre d'erreur
-± NB_SIGMA_PRECISION · variance · sqrt(2 / (N_C - 1))  (précision de la variance calculée sur N_C nuages)."""
+± NB_SIGMA_PRECISION · variance · sqrt(2 / (N_C - 1))  (précision de la variance calculée sur N_C nuages).
+
+Valeurs aberrantes (EPSILON, voir src/vitesse/outliers.py) : chaque voiture est aberrante avec la probabilité
+EPSILON. EPSILON = 0 : aucune, données inchangées. Si EPSILON > 0 :
+  - la BCR reste celle du modèle SANS aberrantes : c'est un niveau de référence, plus une borne du modèle simulé ;
+  - les estimateurs sont biaisés et la variance ne voit pas ce biais : la console affiche en plus le biais et
+    l'EQM / BCR, avec EQM = moyenne de (ĉ_n - c_n)² (variance + biais²)."""
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-from vitesse import MaximumLikelihood, Noise, SpeedPolynomial, create_rng, generate_positions, simulate_speeds
+from vitesse import MaximumLikelihood, Noise, Outliers, SpeedPolynomial, create_rng, generate_positions, simulate_speeds
 
 # ----------------------------------------------------------------------
 # 1. PARAMETRES  (modifie ici, pas dans le reste du script)
@@ -23,9 +29,10 @@ V0 = 40.0                               # vitesse au début du tronçon [km/h]
 VL = 35.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
 V_LIMITE = 90.0                         # limite de vitesse du tronçon [km/h]
 D_MAX = 6                               # degrés étudiés : d = 2, 3, ..., D_MAX
-ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
-N_POINTS = 10000                         # nombre de points mesurés (= de voitures) par nuage
+ALPHA1, ALPHA2 = 4.0, 35.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
+N_POINTS = 1000                         # nombre de points mesurés (= de voitures) par nuage
 N_C = 1000                              # nombre de nuages (de simulations) PAR DEGRE
+EPSILON = 0.0                           # proportion de voitures aberrantes, entre 0 et 1 (0 = aucune)
 NB_SIGMA_PRECISION = 2                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
 GRAINE = None                           # graine du 1er nuage (None = tirée au hasard et affichée)
@@ -36,10 +43,12 @@ ESTIMATEURS = {                         # nom -> (couleur, marqueur, légende)  
     "sigma_variable": ("tab:orange", "D", "sigma_i connus (pondéré 1/sigma_i²)"),
 }
 COULEUR_BCR = "tab:blue"
+LEGENDE_BCR = "BCR" if EPSILON == 0 else "BCR sans aberrantes (référence)"
 
 
 def simuler_degre(d, graines):
-    """N_C nuages pour le degré d. Renvoie (variances {estimateur: tableau (d+1)}, diagonale de la BCR moyenne)."""
+    """N_C nuages pour le degré d. Renvoie (variances {estimateur: tableau (d+1)}, diagonale de la BCR moyenne,
+    biais {estimateur: tableau (d+1)}, EQM {estimateur: tableau (d+1)})."""
     vrai = SpeedPolynomial(LONGUEUR, V0, VL, d, None, speed_limit=V_LIMITE)
     estimes = {nom: np.zeros((len(graines), d + 1)) for nom in ESTIMATEURS}
     somme_bcr = np.zeros((d + 1, d + 1))
@@ -47,7 +56,7 @@ def simuler_degre(d, graines):
         rng, _ = create_rng(int(graine))
         x = generate_positions(N_POINTS, LONGUEUR, rng)
         bruit = Noise("normale", rng=rng, sigma_range=(ALPHA1, ALPHA2))
-        v = simulate_speeds(vrai, bruit, x)
+        v = simulate_speeds(vrai, bruit, x, outliers=Outliers(EPSILON, V_LIMITE, rng))
         sigmas = bruit.last_sigmas
         for nom in ESTIMATEURS:
             est = MaximumLikelihood(LONGUEUR, d, BASE, nom).fit(x, v, sigmas=sigmas)
@@ -55,7 +64,12 @@ def simuler_degre(d, graines):
             if nom == "sigma_variable":
                 somme_bcr += est.crb()                     # M_tilde^-1 : BCR du vrai modèle pour ce nuage
     variances = {nom: c.var(axis=0, ddof=1) for nom, c in estimes.items()}
-    return variances, np.diag(somme_bcr / len(graines))
+    # vrais coefficients dans la base d'estimation : on ajuste la vraie courbe, sans bruit ni aberrantes
+    grille = np.linspace(0, LONGUEUR, 200)
+    c_vrai = MaximumLikelihood(LONGUEUR, d, BASE).fit(grille, vrai.speed(grille)).coefficients
+    biais = {nom: c.mean(axis=0) - c_vrai for nom, c in estimes.items()}
+    eqm = {nom: np.mean((c - c_vrai) ** 2, axis=0) for nom, c in estimes.items()}
+    return variances, np.diag(somme_bcr / len(graines)), biais, eqm
 
 
 def main():
@@ -63,14 +77,18 @@ def main():
         raise ValueError("NB_SIGMA_PRECISION doit valoir 1, 2 ou 3")
     if D_MAX < 2:
         raise ValueError("D_MAX doit être >= 2")
+    if not 0 <= EPSILON <= 1:                              # vérifié ici : le try plus bas masquerait l'erreur
+        raise ValueError("EPSILON doit être entre 0 et 1")
     _, graine0 = create_rng(GRAINE)
     degres = list(range(2, D_MAX + 1))
     precision_relative = np.sqrt(2 / (N_C - 1))            # e.t. relatif d'une variance estimée sur N_C nuages
 
     # 1) Simulations : N_C nuages par degré, une graine différente pour chaque nuage
-    resultats = {}                                         # d -> (variances, bcr)
+    resultats = {}                                         # d -> (variances, bcr, biais, eqm)
     np.set_printoptions(precision=3, suppress=False, linewidth=150)
     print(f"{N_C} nuages de {N_POINTS} points par degre, base {BASE}, sigma_i dans [{ALPHA1}, {ALPHA2}] km/h")
+    if EPSILON > 0:
+        print(f"epsilon = {EPSILON:.1%} de voitures aberrantes, entre 0 et {1.5 * V_LIMITE:g} km/h")
     print(f"precision relative d'une variance : {precision_relative:.3f} (1 e.t.)")
     for d in degres:
         graines = (graine0 + (d - 2) * N_C + np.arange(N_C)) % 2**32
@@ -79,12 +97,15 @@ def main():
         except ValueError as erreur:                      # pas de polynôme admissible pour ce degré
             print(f"d = {d} : ignore ({erreur})")
             continue
-        variances, bcr = resultats[d]
+        variances, bcr, biais, eqm = resultats[d]
         print("-" * 70)
         print(f"d = {d}   (graines {graines[0]} a {graines[-1]})")
         print("  variances de la BCR              :", bcr)
         for nom in ESTIMATEURS:
             print(f"  variance / BCR ({nom:15s}) :", np.round(variances[nom] / bcr, 3))
+            if EPSILON > 0:
+                print(f"  biais          ({nom:15s}) :", np.round(biais[nom], 3))
+                print(f"  EQM / BCR      ({nom:15s}) :", np.round(eqm[nom] / bcr, 3))
     print("-" * 70)
     print(f"pour regenerer : GRAINE = {graine0}")
     if not resultats:
@@ -95,9 +116,10 @@ def main():
     #    - "rapport"  : variance / BCR (même échelle pour tous : 1 = BCR atteinte, > 1 = moins précis que la BCR).
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
+    suffixe = f"_eps{100 * EPSILON:g}" if EPSILON > 0 else ""    # pour ne pas écraser les figures sans aberrantes
     for mode in ("variance", "rapport"):
         fig = tracer(mode, resultats, degres, precision_relative, graine0)
-        fig.savefig(dossier / f"08_bcr_selon_degre_{mode}.png", dpi=150)
+        fig.savefig(dossier / f"08_bcr_selon_degre_{mode}{suffixe}.png", dpi=150)
     if AFFICHER:
         plt.show()
 
@@ -116,7 +138,7 @@ def tracer(mode, resultats, degres, precision_relative, graine0):
         ds = [d for d in resultats if d >= n]              # degrés où le coefficient c_n existe
         bcr = np.array([resultats[d][1][n] for d in ds])
         norme = bcr if mode == "rapport" else np.ones(len(ds))
-        ax.plot(ds, bcr / norme, "o--", color=COULEUR_BCR, lw=1.5, ms=6, label="BCR")
+        ax.plot(ds, bcr / norme, "o--", color=COULEUR_BCR, lw=1.5, ms=6, label=LEGENDE_BCR)
         for nom, (couleur, marqueur, legende) in ESTIMATEURS.items():
             valeur = np.array([resultats[d][0][nom][n] for d in ds]) / norme
             haut = k * precision_relative * valeur
@@ -137,7 +159,8 @@ def tracer(mode, resultats, degres, precision_relative, graine0):
     poignees, legendes = axes[0].get_legend_handles_labels()
     fig.legend(poignees, legendes, loc="outside lower center", ncol=3, fontsize=9)
     titre = "Variance des estimateurs et BCR" if mode == "variance" else "Variance des estimateurs divisée par la BCR"
-    fig.suptitle(f"{titre} selon le degré d ({N_C} nuages de {N_POINTS} points par degré, base {BASE})\n"
+    aberrantes = f", {EPSILON:.1%} d'aberrantes" if EPSILON > 0 else ""
+    fig.suptitle(f"{titre} selon le degré d ({N_C} nuages de {N_POINTS} points par degré, base {BASE}{aberrantes})\n"
                  f"barres d'erreur : ± {k} écart(s)-type(s) de la précision de la variance, graine initiale {graine0}")
     return fig
 
