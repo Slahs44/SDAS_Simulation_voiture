@@ -29,9 +29,9 @@ COEFS_LIBRES = None                     # None = calcul automatique ; ou une lis
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 1000                         # nombre de points mesurés (= de voitures)
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
-ESTIMATEUR = "sigma_constant"           # estimateur testé (voir maximum_likelihood.py)
+ESTIMATEUR = "sigma_variable"           # estimateur testé (voir maximum_likelihood.py)
 
-EPSILON = 0.2                           # proportion de voitures aberrantes (0 = l'interrupteur : aucune, données inchangées)
+EPSILON = 0.9                           # proportion de voitures aberrantes (0 = l'interrupteur : aucune, données inchangées)
 
 # --- l'étude Monte-Carlo (graphique du bas) ---
 LISTE_EPSILON = [0.0, 0.01, 0.02, 0.05, 0.10, 0.20, 0.30, 0.50]

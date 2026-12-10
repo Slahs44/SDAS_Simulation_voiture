@@ -788,3 +788,179 @@ le main donne exactement les mêmes résultats qu'avant.
 
 **Sources** : Huber (1964), *Robust estimation of a location parameter* ; Hinich & Talwar (1975) ; Fischler & Bolles
 (1981), RANSAC ; Yu & Yao, [*Robust linear regression: a review and comparison*](https://ar5iv.arxiv.org/html/1404.6274).
+
+### 7.9 La méthode naïve : le rejet itératif par seuil (`robust.py`, `main_10_rejet_iteratif.py`)
+
+C'est la **méthode de référence**, la plus simple : les méthodes robustes qu'on essaiera ensuite (Huber, Tukey, ...)
+devront faire **mieux** qu'elle. On **retire, boucle après boucle, les voitures trop loin de la courbe**, et on refait
+l'estimation `"sigma_variable"` (section 5, $\sigma_i$ connus) sur les voitures gardées. L'estimateur de
+`maximum_likelihood.py` n'est pas modifié : on l'appelle simplement sur un sous-ensemble de voitures.
+
+**Notations.** À chaque boucle, pour **toutes** les voitures :
+
+$$
+r_i = v_i - \hat v(x_i), \qquad e_i = \frac{r_i}{\sigma_i}, \qquad s = \frac{\text{médiane}(|e_i|)}{0{,}6745}
+$$
+
+- $e_i$ est le résidu standardisé : pour une voiture normale, $e_i \sim \mathcal N(0, 1)$.
+- $s$ est une **échelle robuste** des $e_i$. Pourquoi 0,6745 : pour $X \sim \mathcal N(0, 1)$, la médiane de $|X|$ vaut
+  0,6745 (le quantile à 75 % de la loi normale). Donc $s \approx 1$ quand la courbe est bonne, et les voitures
+  aberrantes ne la font presque pas bouger (alors qu'elles feraient exploser l'écart-type).
+
+**L'algorithme** (fonction `threshold_trimming`, aussi appelé rejet dur itéré) :
+1. boucle 0 : estimation sur toutes les voitures (les moindres carrés pondérés habituels) ;
+2. boucle $k$ : on garde les voitures avec $|e_i| < c \cdot s$ ($c = 3$), en réévaluant **toutes** les voitures (une
+   voiture retirée par erreur au début, quand la courbe était encore faussée, peut revenir), puis on réestime ;
+3. arrêt quand l'ensemble des voitures gardées ne change plus (au plus 20 boucles, au cas où la boucle oscillerait).
+
+À chaque boucle on note aussi la **variation** de la courbe depuis la boucle d'avant :
+
+$$
+\Delta_k = \sqrt{\frac{1}{L}\int_0^L \left(\hat v_k(x) - \hat v_{k-1}(x)\right)^2 dx}
+$$
+
+(calculée sur une grille de 300 points, fonction `curve_change`).
+
+**Résultats** (30 simulations, 1000 voitures, RMSE moyenne de la courbe en km/h) :
+
+| $\varepsilon$ | 0 % | 20 % | 40 % | 60 % |
+|---|---|---|---|---|
+| moindres carrés pondérés (boucle 0) | 0,31 | 3,78 | 7,42 | 10,86 |
+| **méthode naïve** | 0,33 | 0,38 | 0,74 | 6,12 |
+
+- **Jusqu'à 20 à 30 %** de voitures aberrantes, elle fonctionne très bien : 2 à 4 boucles, presque aucune bonne voiture
+  retirée, et une erreur proche de celle obtenue sans aberrantes.
+- **Au-delà de 40 %**, elle décroche : avec autant d'aberrantes, la première courbe est très faussée, $s$ est gonflée,
+  le seuil $c \cdot s$ devient trop large et la boucle se bloque sur une mauvaise courbe. **C'est là qu'une meilleure
+  méthode devra la battre.**
+
+**Ce qu'on a essayé et écarté.** Une variante « seuil puis 5 % » : après un passage du seuil, on retirait en plus les
+5 % de voitures les plus éloignées à chaque boucle, jusqu'à ce que $\Delta_k < 0{,}2$ km/h. Elle tenait mieux à très
+forte contamination (0,53 km/h à 40 %, 0,76 km/h à 60 %), mais elle retirait trop de bonnes voitures à faible
+contamination (0,43 km/h à 20 %), et le résultat dépendait de deux réglages arbitraires (5 % et 0,2 km/h). On garde
+la méthode par seuil seul comme référence, plus simple et sans réglage.
+
+**La figure** (`main_10_rejet_iteratif.py`) : en haut, les voitures et la courbe à chaque boucle (du clair au foncé) ;
+en bas à gauche, l'erreur et la variation $\Delta_k$ à chaque boucle (échelle log) ; en bas à droite, les voitures
+retirées à chaque boucle, séparées en vraies aberrantes et bonnes voitures retirées par erreur (on connaît
+`last_mask` dans la simulation). Essayer `EPSILON = 0.6` pour voir la méthode décrocher.
+
+**Les résidus sont-ils gaussiens ?** Une seconde figure (`figures/10_residus_naive.png`) le vérifie à chaque
+boucle, sur les résidus **bruts** $r_i = v_i - \hat v(x_i)$ en km/h. Pour chaque boucle :
+- en haut, l'histogramme des $r_i$ (voitures normales en gris, aberrantes en rouge, bornés à $\pm 40$ km/h), avec la
+  densité attendue pour les voitures normales. Comme chaque voiture a son propre $\sigma_i$, cette densité n'est pas
+  exactement une gaussienne mais le **mélange** $\frac1N \sum_i \mathcal N(0, \sigma_i^2)$, très proche d'une gaussienne
+  d'écart-type $\sigma_{global} = \sqrt{\text{moyenne}(\sigma_i^2)}$ ;
+- en bas, le **QQ-plot** des $r_i$ des voitures utilisées à cette boucle contre $\mathcal N(0, \sigma_{global}^2)$ : on
+  trace les quantiles des $r_i$ contre ceux de la loi normale. Si les $r_i$ sont gaussiens, les points sont sur la
+  droite $y = x$ ; s'ils s'en écartent aux extrémités, les queues sont trop épaisses.
+
+La console affiche aussi, pour chaque boucle, l'écart-type des $r_i$ (≈ $\sigma_{global}$ si tout va bien), leur
+kurtosis (≈ 0 pour une gaussienne, positive si les queues sont trop épaisses) et la p-valeur du test de Shapiro-Wilk
+(une p-valeur très petite, par exemple < 0,05, signifie qu'on rejette l'hypothèse gaussienne).
+
+Avec la graine 42 et $\varepsilon = 20\,\%$ ($\sigma_{global} = 5{,}03$ km/h) :
+
+| boucle | écart-type [km/h] | kurtosis | p-valeur Shapiro |
+|---|---|---|---|
+| 0 | 20,19 | 4,93 | $7 \cdot 10^{-35}$ |
+| 1 | 6,43 | 3,12 | $10^{-14}$ |
+| 2 | 5,71 | 1,13 | $5 \cdot 10^{-6}$ |
+| 3 (finale) | 5,66 | 0,99 | $10^{-5}$ |
+
+À la boucle 0 les $r_i$ sont très loin d'une gaussienne (queues énormes, dues aux aberrantes). À la boucle finale,
+le centre du QQ-plot est sur la droite, mais les queues restent trop épaisses et le test rejette encore la
+gaussienne, pour deux raisons :
+1. **quelques aberrantes restent** : la méthode garde les voitures avec $|e_i| < 3s$ et $s$ vaut 1,28 au lieu de 1
+   (gonflé par les aberrantes, $s \approx \Phi^{-1}\big(\tfrac12 + \tfrac{1}{4(1-\varepsilon)}\big) / 0{,}6745 \approx 1{,}31$
+   pour $\varepsilon = 20\,\%$), donc des aberrantes proches de la courbe passent le seuil ;
+2. **le mélange des $\sigma_i$** : même sans aucune aberrante, des $r_i$ de largeurs différentes donnent des queues un
+   peu plus épaisses qu'une gaussienne. Pour $\sigma_i$ autour de 5 ± 1 km/h, la kurtosis attendue vaut
+   $3\,\text{Var}(\sigma_i^2) / \text{E}[\sigma_i^2]^2 \approx 0{,}45$. Pour séparer les deux effets, on peut diviser par
+   $\sigma_i$ : les résidus standardisés $e_i = r_i/\sigma_i$ doivent suivre exactement $\mathcal N(0, 1)$.
+
+**À brancher au moment du merge** (en plus du tableau de la section 7.8) :
+
+| Fichier | Changement |
+|---|---|
+| `src/vitesse/robust.py` | **nouveau** : `threshold_trimming` (méthode naïve) |
+| `src/vitesse/__init__.py` | exporte `threshold_trimming` |
+| `tests/test_robust.py` | **nouveau** : 9 tests |
+| `tests/mains/main_10_rejet_iteratif.py` | **nouveau** : figures `figures/10_rejet_iteratif.png`, `figures/10_residus_naive.png` et `figures/10_residus_convolution.png` |
+
+À ajouter au README : `robust.py` — méthode naïve de robustesse : rejet itératif des voitures trop loin de la
+courbe ; `python tests/mains/main_10_rejet_iteratif.py   # la méthode naïve, boucle par boucle`.
+
+**Suite** : Huber puis Tukey (poids progressifs, section 7.7), à comparer à la méthode naïve et aux moindres carrés
+dans le Monte-Carlo de `main_09`, en fonction de $\varepsilon$.
+
+### 7.10 La méthode convolution (régression de Welsch, `convolution_welsch`)
+
+**L'idée.** Sur l'histogramme des résidus, les voitures normales forment un **pic** autour de 0, les aberrantes un
+**fond étalé**. On fait glisser une gaussienne de largeur $h$ sur les résidus standardisés $e_i = r_i / \sigma_i$ (une
+**convolution**) et on cherche la courbe pour laquelle le pic est le plus haut en 0 :
+
+$$
+J(\mathbf c) = \frac{1}{N} \sum_{i=1}^{N} \exp\left(-\frac{e_i(\mathbf c)^2}{2h^2}\right),
+\qquad e_i(\mathbf c) = \frac{v_i - \hat v_{\mathbf c}(x_i)}{\sigma_i},
+\qquad \text{à maximiser par rapport à } \mathbf c
+$$
+
+$J(\mathbf c)$ est exactement la convolution de l'histogramme des $e_i$ avec une gaussienne de largeur $h$, évaluée
+en 0. Une voiture loin de la courbe ($|e_i| \gg h$) apporte $\exp(-\text{grand}) \approx 0$ : elle est ignorée
+automatiquement. Dans la littérature, c'est le **M-estimateur de Welsch** (aussi appelé « maximum de corrélation »,
+*correntropy*).
+
+**Le calcul.** En annulant la dérivée de $J$ par rapport aux coefficients, on trouve qu'à l'optimum la courbe est
+l'estimation pondérée (section 5, méthode 2) avec les poids
+
+$$
+w_i = \frac{\exp\left(-e_i^2 / 2h^2\right)}{\sigma_i^2}
+$$
+
+On part donc de l'estimation habituelle, puis on alterne « calculer les poids » et « refaire la courbe pondérée »
+($\hat{\mathbf c} = \mathbf M^{-1}\mathbf w$ avec ces poids) jusqu'à ce que la courbe bouge de moins de $10^{-4}$ km/h.
+Chaque itération fait augmenter $J$ (vérifié par un test).
+
+**Le choix de $h$.** Les $\sigma_i$ sont connus, donc les $e_i$ des voitures normales suivent $\mathcal N(0, 1)$. La
+constante de la littérature $h = 2{,}9846$ donne **95 % d'efficacité** sur un bruit gaussien : sans aberrantes, on ne
+perd presque rien par rapport aux moindres carrés. On a aussi essayé de partir d'un $h$ plus grand et de le réduire
+peu à peu : aucun gain sur nos simulations, donc $h$ reste fixe. Pour les graphiques, une voiture « compte » si son
+poids relatif $\exp(-e_i^2/2h^2)$ dépasse 1/2, c'est-à-dire si $|e_i| < h\sqrt{2\ln 2} \approx 3{,}5$.
+
+**Pourquoi elle bat la méthode naïve.** La naïve s'appuie sur la médiane des $|e_i|$, qui tombe parmi les aberrantes
+dès qu'elles dépassent 50 % (section 7.9, point de rupture). La convolution, elle, cherche le **pic** : nos
+aberrantes sont étalées de 0 à 135 km/h, alors que les voitures normales sont concentrées à environ $\pm 15$ km/h de la
+courbe. Même à 60 ou 80 % d'aberrantes, le pic des voitures normales reste le plus haut, et la méthode le trouve.
+
+**Résultats** (30 simulations, 1000 voitures, RMSE moyenne de la courbe en km/h) :
+
+| $\varepsilon$ | 0 % | 20 % | 40 % | 60 % | 70 % | 80 % |
+|---|---|---|---|---|---|---|
+| méthode naïve | 0,33 | 0,38 | 0,74 | 6,12 | 11,95 | 14,01 |
+| **méthode convolution** | 0,32 | 0,39 | **0,52** | **0,85** | **1,11** | **1,65** |
+
+Jusqu'à 20 % les deux méthodes se valent. Au-delà, la convolution tient alors que la naïve décroche : à 60 %, avec la
+graine 42, elle passe de 10,74 à 0,65 km/h en quelques boucles, contre 6,36 km/h pour la naïve.
+
+**Limites.**
+- Elle a besoin d'un départ pas trop faux : si la première courbe est très loin, le « pic » des résidus est étalé et
+  elle peut converger vers un mauvais pic. Sur nos simulations, partir des moindres carrés suffit jusqu'à 80 %.
+- Elle suppose que les aberrantes sont **étalées** (un fond, pas un second pic). C'est le cas de notre simulation
+  (uniforme), ce qui l'avantage : des aberrantes regroupées (par exemple des arrêts tous près de 0 km/h au même
+  endroit) seraient un test plus dur, à faire.
+
+**La figure** (`main_10_rejet_iteratif.py`) met la méthode naïve et la méthode convolution côte à côte, une colonne
+chacune (courbe au fil des boucles, erreur et variation, voitures écartées), et trace les résidus bruts de chaque
+méthode (`figures/10_residus_naive.png`, `figures/10_residus_convolution.png`). Essayer `EPSILON = 0.6`.
+
+**Une variante proche : l'EM** (`em_mixture`). Au lieu de faire glisser un noyau de largeur fixe, on ajuste
+explicitement un mélange « pic gaussien + fond uniforme »,
+$f(v_i) = (1-\varepsilon)\,\mathcal N(v_i ; \hat v(x_i), s^2\sigma_i^2) + \varepsilon\, b$, par l'algorithme EM : à chaque
+itération, on calcule la probabilité $\tau_i$ que chaque voiture soit aberrante, puis on refait la courbe avec les
+poids $(1-\tau_i)/\sigma_i^2$ et on met à jour $s$ et $\varepsilon$. Elle donne des résultats proches (0,49 km/h à 40 %,
+0,65 à 60 %, 1,07 à 80 %) et, en plus, elle **estime la proportion d'aberrantes $\varepsilon$** et l'échelle $s$
+(retrouvées à mieux que 1 % près). Elle est codée et testée, mais n'apparaît pas dans `main_10`.
+
+**À brancher au moment du merge** : `robust.py` contient maintenant `threshold_trimming` (naïve), `convolution_welsch`
+(convolution) et `em_mixture` (EM), exportées par `__init__.py` ; `tests/test_robust.py` compte 23 tests.
