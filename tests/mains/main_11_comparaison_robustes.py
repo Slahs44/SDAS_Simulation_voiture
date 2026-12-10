@@ -1,5 +1,6 @@
-"""Main 11 - Les trois estimateurs du TP6 face aux voitures aberrantes : moindres carrés (LMS), détection itérative,
-RANSAC (voir src/vitesse/robust.py).
+"""Main 11 - Les estimateurs face aux voitures aberrantes : les trois du TP6, moindres carrés (LMS), détection
+itérative, RANSAC, et la méthode convolution (régression de Welsch, explications.md section 7.10).
+Voir src/vitesse/robust.py.
 
 Partie 1, comme EtudeRobustesse.m avec choix_estimateur = 4 : pour EPSILON % de voitures aberrantes, le plan
 d'expérience est FIXE (positions, sigma_i, voitures aberrantes et leurs vitesses) et on retire N_TIRAGES fois le bruit
@@ -19,8 +20,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from vitesse import (IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng,
-                     generate_positions)
+from vitesse import (IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial,
+                     convolution_welsch, create_rng, generate_positions)
 from vitesse.maximum_likelihood import basis_matrix, normal_matrix
 
 # ----------------------------------------------------------------------
@@ -46,6 +47,8 @@ NB_IT_MAX_ITERATIF = 2000                # détection itérative : nombre maxima
 NB_IT_RANSAC = 2000                     # RANSAC : nombre MAXIMAL de tirages de D + 1 voitures (TP6 : nb_it_RANSAC)
 P_RANSAC = 0.999                        # RANSAC : proba d'avoir tiré au moins une fois D + 1 bonnes voitures
                                         # (TP6 : p_ransac) ; None : exactement NB_IT_RANSAC tirages
+H_WELSCH = 2.9846                       # convolution (Welsch) : largeur de la gaussienne, en unités de sigma_i
+                                        # (95 % d'efficacité sur bruit gaussien) ; toujours pondérée par 1/sigma_i²
 
 # --- partie 2 : balayage en epsilon ---
 LISTE_EPSILON = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
@@ -61,6 +64,7 @@ ESTIMATEURS = {                         # nom -> (couleur, style de trait, lége
     "iteratif": ("tab:orange", "-", "détection itérative (après convergence)"),
     # "ransac_sans_C": ("tab:pink", "--", "RANSAC sans l'étape (C)"),
     "ransac": ("tab:purple", "-", "RANSAC avec l'étape (C)"),
+    "welsch": ("tab:green", "-", f"convolution (Welsch, h = {H_WELSCH:.2f})"),
 }
 
 
@@ -81,14 +85,16 @@ def bcr_matrice(x, sigmas, aberrants):
 
 
 def estimer_tout(x, v, sigmas, rng):
-    """Les cinq estimations d'un échantillon : {nom: coefficients dans la base BASE}."""
+    """Les six estimations d'un échantillon : {nom: coefficients dans la base BASE}."""
     iteratif = IterativeRejection(LONGUEUR, D, BASE, MOINDRES_CARRES, SEUIL, NB_IT_MAX_ITERATIF).fit(x, v, sigmas)
     ransac = Ransac(LONGUEUR, D, BASE, MOINDRES_CARRES, SEUIL, NB_IT_RANSAC, P_RANSAC, rng=rng).fit(x, v, sigmas)
+    welsch = convolution_welsch(x, v, sigmas, LONGUEUR, D, BASE, H_WELSCH)[-1].estimator   # dernière itération
     return {"lms": iteratif.coefficients_lms,                     # l'étape (A) de la détection itérative = LMS
             "iteratif_1": iteratif.coefficients_one_iteration,
             "iteratif": iteratif.coefficients,
             "ransac_sans_C": ransac.coefficients_without_refit,
-            "ransac": ransac.coefficients}
+            "ransac": ransac.coefficients,
+            "welsch": welsch.coefficients}
 
 
 def simuler(epsilon, n_tirages, vrai, graine):
@@ -139,7 +145,8 @@ def main():
     bcr = np.diag(bcr_matrice(x, sigmas, aberrants))
     print(f"PARTIE 1 : {N_POINTS} voitures dont {aberrants.sum()} aberrantes ({aberrants.mean():.1%}), degre {D}, "
           f"base {BASE}, {N_TIRAGES} tirages du bruit")
-    print(f"seuil {SEUIL:g} sigma_i ; RANSAC : au plus {NB_IT_RANSAC} tirages de {D + 1} voitures, p_ransac {P_RANSAC}")
+    print(f"seuil {SEUIL:g} sigma_i ; RANSAC : au plus {NB_IT_RANSAC} tirages de {D + 1} voitures, p_ransac {P_RANSAC} ; "
+          f"Welsch : h = {H_WELSCH:g}")
     print("BCR (TP6, voitures non aberrantes) :", "  ".join(f"c_{n} {b:.3e}" for n, b in enumerate(bcr)))
     for nom, (_, _, legende) in ESTIMATEURS.items():
         afficher_statistiques(legende, statistiques(estimes[nom], c_vrai), bcr)
@@ -165,7 +172,8 @@ def main():
     # 3) Figures
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
-    reglages = f"seuil {SEUIL:g} sigma_i, p_ransac {P_RANSAC}, au plus {NB_IT_RANSAC} tirages RANSAC (graine {graine})"
+    reglages = (f"seuil {SEUIL:g} sigma_i, p_ransac {P_RANSAC}, au plus {NB_IT_RANSAC} tirages RANSAC, "
+                f"Welsch h = {H_WELSCH:g} (graine {graine})")
     titre = f"{EPSILON:.0%} de voitures aberrantes, {reglages}"
     tracer_realisation(vrai, x, aberrants, premier_v, estimes, titre).savefig(
         dossier / "11_robustes_realisation.png", dpi=150)

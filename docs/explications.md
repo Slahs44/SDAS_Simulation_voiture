@@ -1101,3 +1101,40 @@ poids $(1-\tau_i)/\sigma_i^2$ et on met à jour $s$ et $\varepsilon$. Elle donne
 
 **À brancher au moment du merge** : `robust.py` contient maintenant `threshold_trimming` (naïve), `convolution_welsch`
 (convolution) et `em_mixture` (EM), exportées par `__init__.py` ; `tests/test_robust.py` compte 23 tests.
+
+### 7.11 La convolution face aux méthodes du TP6 (`main_11_comparaison_robustes.py`)
+
+La méthode convolution est ajoutée au comparateur de `main_11`, à côté des moindres carrés, de la détection itérative
+et de RANSAC (TP6). Même protocole pour tous : plan d'expérience fixe (positions, $\sigma_i$, voitures aberrantes), on
+retire le bruit des voitures normales, et on compare à la BCR du TP6 (calculée sur les voitures non aberrantes : la
+meilleure précision possible si on savait d'avance quelles voitures sont aberrantes).
+
+**Partie 2 : RMSE de la courbe en km/h** (graine 42, 200 tirages par $\varepsilon$) :
+
+| $\varepsilon$ | 0 % | 10 % | 20 % | 30 % | 40 % | 50 % | 60 % | 70 % | 80 % |
+|---|---|---|---|---|---|---|---|---|---|
+| BCR (meilleure précision possible) | 0,32 | 0,34 | 0,37 | 0,40 | 0,43 | 0,48 | 0,56 | 0,64 | 0,78 |
+| moindres carrés | 0,32 | 2,32 | 4,11 | 6,76 | 8,59 | 10,35 | 12,14 | 12,86 | 14,42 |
+| détection itérative | 0,32 | 0,38 | 0,42 | 0,46 | 0,58 | 0,72 | 0,94 | 1,06 | 1,61 |
+| RANSAC | 0,80 | 1,12 | 1,33 | 1,82 | 2,11 | 3,04 | 3,41 | 4,51 | 8,12 |
+| **convolution (Welsch)** | **0,32** | **0,38** | **0,42** | **0,45** | **0,53** | **0,59** | **0,65** | **0,81** | **1,40** |
+
+**Partie 1 ($\varepsilon = 30\,\%$, 1000 tirages)** : la convolution atteint pratiquement la BCR, avec un rapport
+EQM / BCR entre 0,99 et 1,10 selon le coefficient, contre 1,10 à 1,69 pour la détection itérative et environ 20
+pour RANSAC.
+
+Ce qu'on en retient :
+- **La convolution est la meilleure à tous les $\varepsilon$**, et la plus proche de la BCR : à 60 %, elle n'est qu'à
+  0,09 km/h de la meilleure précision possible.
+- **La détection itérative du TP6 fait presque aussi bien jusqu'à 30 %**, puis s'écarte. Elle tient beaucoup mieux
+  que notre méthode naïve (section 7.9) parce qu'elle utilise un seuil fixe $3\sigma_i$, au lieu d'un seuil
+  $3 s \sigma_i$ avec $s$ estimée par la médiane, qui gonfle avec les aberrantes.
+- **RANSAC est robuste mais peu précis** : son estimation finale ne repose que sur le consensus d'un tirage de
+  $D + 1$ voitures, et sa variance est environ 20 fois la BCR. Il garde l'intérêt de partir de rien (pas besoin
+  d'une première courbe), utile comme point de départ d'une autre méthode.
+- Le rapport variance / BCR de la convolution descend un peu sous 1 pour certains coefficients (0,97). Ce n'est pas
+  une contradiction : la BCR ne vaut que pour les estimateurs **sans biais**, et la convolution a un petit biais ;
+  l'écart reste aussi dans la précision du Monte-Carlo (± 0,05).
+
+La convolution utilise toujours les moindres carrés pondérés par $1/\sigma_i^2$, quel que soit le réglage
+`MOINDRES_CARRES` de `main_11`.
