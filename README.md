@@ -38,6 +38,7 @@ python tests/mains/main_08_bcr_selon_degre.py      # pour chaque degré d de 2 �
 python tests/mains/main_09_robustesse.py          # robustesse : erreur des 2 estimateurs en fonction de la proportion epsilon de voitures aberrantes
 python tests/mains/main_10_ransac.py              # TP6 : RANSAC vs moindres carrés (histogrammes, biais/variance/EQM vs BCR, nombre de tirages)
 python tests/mains/main_11_comparaison_robustes.py # TP6 : moindres carrés, détection itérative et RANSAC, puis erreur en fonction de epsilon
+python tests/mains/main_12_selection_automatique.py # choix automatique itérative / RANSAC : le plus de voitures dans le tube ± X sigma_i
 python src/vitesse/noise.py                 # vérification du sigma variable par voiture (règle des 3 sigma)
 ```
 Chaque main (et chaque test) commence par une section **PARAMETRES** : c'est là qu'on change les valeurs.

@@ -9,6 +9,9 @@ les voitures non aberrantes). Figures : une réalisation, histogrammes des ĉ_n.
 Partie 2, « en fonction de eta » (questions 5, 8 et 11 du TP) : pour chaque epsilon de LISTE_EPSILON, même chose avec
 N_TIRAGES_BALAYAGE tirages, et on trace la racine de l'erreur quadratique moyenne de la COURBE estimée [km/h].
 La ligne noire est la même grandeur calculée avec la BCR : la meilleure précision possible sur la courbe.
+Barres d'erreur : ± NB_SIGMA_PRECISION écarts-types de la précision de chaque RMSE (calculée sur N_TIRAGES_BALAYAGE
+tirages). Avec m_k = moyenne sur la courbe de l'erreur² du tirage k, RMSE = sqrt(moyenne des m_k) et
+précision(RMSE) = écart-type(m_k) / sqrt(N_TIRAGES_BALAYAGE) / (2 · RMSE). La ligne de la BCR est exacte : pas de barre.
 Même graine pour tous les epsilon : mêmes positions et mêmes sigma_i, et les voitures aberrantes d'un epsilon
 restent aberrantes pour les epsilon plus grands.
 
@@ -26,30 +29,31 @@ from vitesse.maximum_likelihood import basis_matrix, normal_matrix
 # ----------------------------------------------------------------------
 # 1. PARAMETRES  (modifie ici, pas dans le reste du script)
 # ----------------------------------------------------------------------
-LONGUEUR = 1500.0                       # longueur du tronçon [m]
-V0 = 40.0                               # vitesse au début du tronçon [km/h]
-VL = 35.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
-V_LIMITE = 90.0                         # limite de vitesse [km/h] (aberrantes : entre 0 et 1,5 · V_LIMITE)
-D = 4                                   # degré du polynôme (RANSAC tire D + 1 voitures)
+LONGUEUR = 1000.0                       # longueur du tronçon [m]
+V0 = 45.0                               # vitesse au début du tronçon [km/h]
+VL = 50.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
+V_LIMITE = 120.0                         # limite de vitesse [km/h] (aberrantes : entre 0 et 1,5 · V_LIMITE)
+D = 3                                   # degré du polynôme (RANSAC tire D + 1 voitures)
 COEFS_LIBRES = None                     # None = calcul automatique ; ou une liste [c2, ..., cd]
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 1000                         # nombre de voitures
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
 MOINDRES_CARRES = "sigma_variable"      # "sigma_variable" (pondérés 1/sigma_i²) ou "sigma_constant" (TP2)
 
-EPSILON = 0.3                           # partie 1 : proportion de voitures aberrantes (TP6 : p_ab)
+EPSILON = 0.7                           # partie 1 : proportion de voitures aberrantes (TP6 : p_ab)
 N_TIRAGES = 1000                        # partie 1 : nombre de tirages du bruit (TP6 : nb_tirages)
 
 # --- réglages des estimateurs robustes (mêmes paramètres que EtudeRobustesse.m) ---
-SEUIL = 3.0                             # seuil de détection T_i = SEUIL · sigma_i (TP6 : seuil = 3*sigma)
-NB_IT_MAX_ITERATIF = 2000                # détection itérative : nombre maximal d'itérations (TP6 : nb_it_max)
-NB_IT_RANSAC = 2000                     # RANSAC : nombre MAXIMAL de tirages de D + 1 voitures (TP6 : nb_it_RANSAC)
-P_RANSAC = 0.999                        # RANSAC : proba d'avoir tiré au moins une fois D + 1 bonnes voitures
+SEUIL = 3                               # seuil de détection T_i = SEUIL · sigma_i (TP6 : seuil = 3*sigma)
+NB_IT_MAX_ITERATIF = 3000               # détection itérative : nombre maximal d'itérations (TP6 : nb_it_max)
+NB_IT_RANSAC = 3000                     # RANSAC : nombre MAXIMAL de tirages de D + 1 voitures (TP6 : nb_it_RANSAC)
+P_RANSAC = 0.99                         # RANSAC : proba d'avoir tiré au moins une fois D + 1 bonnes voitures
                                         # (TP6 : p_ransac) ; None : exactement NB_IT_RANSAC tirages
 
 # --- partie 2 : balayage en epsilon ---
-LISTE_EPSILON = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+LISTE_EPSILON = [k for k in range(0, 90, 5)]
 N_TIRAGES_BALAYAGE = 200                # tirages du bruit pour chaque epsilon
+NB_SIGMA_PRECISION = 3                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
 
 GRAINE = None                           # None = aléatoire (graine affichée) ; un entier = reproductible
 AFFICHER = True                         # True : ouvre les fenêtres des graphiques ; False : sauvegarde seulement
@@ -146,20 +150,25 @@ def main():
     print("-" * 110)
 
     # 2) Partie 2 : erreur sur la courbe en fonction de epsilon (mêmes x : c_vrai ne change pas)
+    if NB_SIGMA_PRECISION not in (1, 2, 3):
+        raise ValueError("NB_SIGMA_PRECISION doit valoir 1, 2 ou 3")
     rmse = {nom: [] for nom in ESTIMATEURS}
+    prec_rmse = {nom: [] for nom in ESTIMATEURS}                     # précision (1 écart-type) de chaque RMSE
     rmse_bcr = []
     for eps in LISTE_EPSILON:
         est_eps, _, sig_eps, ab_eps, _ = simuler(eps, N_TIRAGES_BALAYAGE, vrai, graine)
         B = bcr_matrice(x, sig_eps, ab_eps)
         rmse_bcr.append(np.sqrt(np.mean(np.sum(np.dot(P_grille, B) * P_grille, axis=1))))   # moyenne de p(g)ᵀ·BCR·p(g)
         for nom in ESTIMATEURS:
-            erreurs2 = np.dot(est_eps[nom] - c_vrai, P_grille.T) ** 2                         # (tirage, point de grille)
-            rmse[nom].append(np.sqrt(erreurs2.mean()))
-    print(f"PARTIE 2 : RMSE de la courbe [km/h], {N_TIRAGES_BALAYAGE} tirages par epsilon")
-    print(f"{'epsilon':<42}" + "".join(f"{e:8.0%}" for e in LISTE_EPSILON))
-    print(f"{'BCR (meilleure precision possible)':<42}" + "".join(f"{r:8.2f}" for r in rmse_bcr))
+            m = np.mean(np.dot(est_eps[nom] - c_vrai, P_grille.T) ** 2, axis=1)    # m_k : erreur² moyenne du tirage k
+            r = np.sqrt(m.mean())
+            rmse[nom].append(r)
+            prec_rmse[nom].append(m.std(ddof=1) / np.sqrt(len(m)) / (2 * r) if r > 0 else 0.0)
+    print(f"PARTIE 2 : RMSE de la courbe [km/h] ± 1 ecart-type de precision, {N_TIRAGES_BALAYAGE} tirages par epsilon")
+    print(f"{'epsilon':<42}" + "".join(f"{e:>14.0%}" for e in LISTE_EPSILON))
+    print(f"{'BCR (meilleure precision possible)':<42}" + "".join(f"{r:>14.2f}" for r in rmse_bcr))
     for nom, (_, _, legende) in ESTIMATEURS.items():
-        print(f"{legende:<42}" + "".join(f"{r:8.2f}" for r in rmse[nom]))
+        print(f"{legende:<42}" + "".join(f"{f'{r:.2f} ± {p:.2f}':>14}" for r, p in zip(rmse[nom], prec_rmse[nom])))
     print(f"graine utilisee : {graine}   (pour regenerer : GRAINE = {graine})")
 
     # 3) Figures
@@ -170,7 +179,7 @@ def main():
     tracer_realisation(vrai, x, aberrants, premier_v, estimes, titre).savefig(
         dossier / "11_robustes_realisation.png", dpi=150)
     tracer_histogrammes(estimes, c_vrai, bcr, titre).savefig(dossier / "11_robustes_histogrammes.png", dpi=150)
-    tracer_balayage(rmse, rmse_bcr, reglages).savefig(dossier / "11_robustes_selon_epsilon.png", dpi=150)
+    tracer_balayage(rmse, prec_rmse, rmse_bcr, reglages).savefig(dossier / "11_robustes_selon_epsilon.png", dpi=150)
     if AFFICHER:
         plt.show()
 
@@ -190,7 +199,6 @@ def tracer_realisation(vrai, x, aberrants, v, estimes, titre):
     ax.set_xlabel("position x [m]")
     ax.set_ylabel("vitesse [km/h]")
     ax.set_title(f"Une réalisation : {titre}", fontsize=10)
-    ax.set_ylim(top=1.9 * V_LIMITE)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, loc="upper center", ncols=3)
     return fig
@@ -219,18 +227,23 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
     return fig
 
 
-def tracer_balayage(rmse, rmse_bcr, reglages):
-    """RMSE de la courbe en fonction de epsilon, pour chaque estimateur, et le niveau de la BCR."""
+def tracer_balayage(rmse, prec_rmse, rmse_bcr, reglages):
+    """RMSE de la courbe en fonction de epsilon, pour chaque estimateur (± NB_SIGMA_PRECISION écarts-types de
+    précision), et le niveau de la BCR."""
     fig, ax = plt.subplots(figsize=(10, 5.5), layout="constrained")
     pourcents = [100 * e for e in LISTE_EPSILON]
     ax.plot(pourcents, rmse_bcr, "k--", marker="o", ms=4, lw=1.5, label="BCR : meilleure précision possible")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
-        ax.plot(pourcents, rmse[nom], color=couleur, ls=style, marker="o", lw=2, label=legende)
+        valeur = np.array(rmse[nom])
+        haut = NB_SIGMA_PRECISION * np.array(prec_rmse[nom])
+        bas = np.minimum(haut, 0.95 * valeur)              # échelle log : la barre ne doit pas passer sous 0
+        ax.errorbar(pourcents, valeur, yerr=[bas, haut], color=couleur, ls=style, marker="o", lw=2, capsize=4,
+                    label=legende)
     ax.set_yscale("log")
     ax.set_xlabel("epsilon : proportion de voitures aberrantes [%]")
     ax.set_ylabel("RMSE de la courbe estimée [km/h]")
-    ax.set_title(f"Erreur sur la courbe selon la proportion de voitures aberrantes "
-                 f"({N_TIRAGES_BALAYAGE} tirages par point)\n{reglages}", fontsize=10)
+    ax.set_title(f"Erreur sur la courbe selon la proportion de voitures aberrantes ({N_TIRAGES_BALAYAGE} tirages par "
+                 f"point, barres : ± {NB_SIGMA_PRECISION} écart(s)-type(s))\n{reglages}", fontsize=10)
     ax.grid(alpha=0.3, which="both")
     ax.legend(fontsize=9)
     return fig

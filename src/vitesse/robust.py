@@ -42,6 +42,12 @@ Une voiture aberrante qui tombe par hasard à moins de T_i de la courbe n'est pa
    N_R = min(safety_factor · N, max_iterations) après chaque tirage (comme estim_MC_ransac.m, avec le même facteur 3).
    probability=None : pas de recalcul, on fait exactement max_iterations tirages.
 
+3) AutoRobust : choisit automatiquement, pour CHAQUE jeu de données, entre la détection itérative et RANSAC.
+   On calcule les deux estimations, puis on compte les voitures dans le « tube » de ± tube_threshold · sigma_i
+   autour de chaque courbe estimée. On garde la courbe dont le tube contient le PLUS de voitures (à égalité : la
+   plus petite somme des (r_i / sigma_i)² dans le tube). C'est le même critère que l'étape (B) de RANSAC : la courbe
+   portée par le plus de voitures. Aucune information sur la vraie courbe n'est utilisée.
+
 Les moindres carrés utilisés (sur toutes les voitures, ou sur les voitures gardées) sont ceux de MaximumLikelihood,
 avec l'estimateur choisi : "sigma_variable" (pondérés par 1 / sigma_i², par défaut) ou "sigma_constant" (TP2).
 """
@@ -228,4 +234,51 @@ class Ransac(_RobustBase):
         self.coefficients_without_refit = meilleur_c
         self.inlier_mask = self._kept(P, v, sigmas, meilleur_c)
         self.coefficients = self._least_squares(x, v, sigmas, self.inlier_mask)      # (C)
+        return self
+
+
+class AutoRobust(_RobustBase):
+    """Sélection automatique entre la détection itérative et RANSAC : le plus grand tube gagne.
+
+        estimateur = AutoRobust(length=1500, degree=4, threshold=3.0, tube_threshold=3.0, rng=rng)
+        estimateur.fit(x, v, sigmas)
+        estimateur.choice            # "iteratif" ou "ransac" : la méthode retenue
+        estimateur.coefficients      # ses coefficients
+        estimateur.tube_counts       # {"iteratif": nb de voitures dans son tube, "ransac": ...}
+        estimateur.iterative, estimateur.ransac   # les deux estimateurs ajustés"""
+
+    METHODES = ("iteratif", "ransac")
+
+    def __init__(self, length, degree, basis="canonique", estimator="sigma_variable", threshold=3.0,
+                 tube_threshold=None, max_iterations_iterative=100, max_iterations_ransac=1000, probability=0.999,
+                 safety_factor=3, rng=None):
+        """threshold      : seuil de détection des deux méthodes robustes (T_i = threshold · sigma_i).
+        tube_threshold : X, demi-largeur du tube de sélection en sigma_i (None : la même valeur que threshold).
+        Les autres paramètres sont ceux de IterativeRejection et de Ransac."""
+        super().__init__(length, degree, basis, estimator, threshold)
+        tube_threshold = threshold if tube_threshold is None else tube_threshold
+        if tube_threshold <= 0:
+            raise ValueError("tube_threshold doit être > 0")
+        self.tube_threshold = float(tube_threshold)
+        self.iterative = IterativeRejection(length, degree, basis, estimator, threshold, max_iterations_iterative)
+        self.ransac = Ransac(length, degree, basis, estimator, threshold, max_iterations_ransac, probability,
+                             safety_factor, rng)
+        self.choice = None
+        self.tube_counts = None
+
+    def fit(self, x, v, sigmas):
+        x, v, sigmas = _check_data(x, v, sigmas, self.degree)
+        P = basis_matrix(x, self.length, self.degree, self.basis)
+        candidats = {"iteratif": self.iterative.fit(x, v, sigmas).coefficients,
+                     "ransac": self.ransac.fit(x, v, sigmas).coefficients}
+        self.tube_counts, erreurs, tubes = {}, {}, {}
+        for nom, c in candidats.items():
+            residus = (v - np.dot(P, c)) / sigmas                            # résidus en nombre de sigma_i
+            tubes[nom] = np.abs(residus) < self.tube_threshold
+            self.tube_counts[nom] = int(tubes[nom].sum())
+            erreurs[nom] = np.sum(residus[tubes[nom]] ** 2)
+        # le plus de voitures dans le tube ; à égalité, la plus petite erreur dans le tube
+        self.choice = max(self.METHODES, key=lambda nom: (self.tube_counts[nom], -erreurs[nom]))
+        self.coefficients = candidats[self.choice]
+        self.inlier_mask = tubes[self.choice]
         return self

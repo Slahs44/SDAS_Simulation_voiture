@@ -40,8 +40,8 @@ N_TIRAGES = 1000                        # nombre de tirages du bruit (TP6 : nb_t
 
 # --- réglages de RANSAC (mêmes paramètres que EtudeRobustesse.m) ---
 SEUIL = 3.0                             # seuil de détection T_i = SEUIL · sigma_i (TP6 : seuil = 3*sigma)
-NB_IT_RANSAC = 1000                     # nombre MAXIMAL de tirages de D + 1 voitures (TP6 : nb_it_RANSAC)
-P_RANSAC = 0.999                        # proba d'avoir tiré au moins une fois D + 1 bonnes voitures (TP6 : p_ransac)
+NB_IT_RANSAC = 3000                     # nombre MAXIMAL de tirages de D + 1 voitures (TP6 : nb_it_RANSAC)
+P_RANSAC = 0.99                         # proba d'avoir tiré au moins une fois D + 1 bonnes voitures (TP6 : p_ransac)
                                         # None : on fait exactement NB_IT_RANSAC tirages (TP6 : p_ransac = [])
 
 GRAINE = None                           # None = aléatoire (graine affichée) ; un entier = reproductible

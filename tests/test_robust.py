@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from vitesse import (IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng,
+from vitesse import (AutoRobust, IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng,
                      generate_positions, simulate_speeds)
 
 # ----------------------------------------------------------------------
@@ -128,3 +128,28 @@ def test_invalid_parameters_raise():
         IterativeRejection(LONGUEUR, D, threshold=0.0)
     with pytest.raises(ValueError):
         IterativeRejection(LONGUEUR, D, estimator="inconnu")
+
+
+# --------------------- sélection automatique ---------------------
+def test_auto_robust_keeps_the_method_with_the_largest_tube():
+    _, x, v, sigmas, _, rng = simuler(0.3)
+    est = AutoRobust(LONGUEUR, D, rng=rng).fit(x, v, sigmas)
+    autre = "ransac" if est.choice == "iteratif" else "iteratif"
+    assert est.tube_counts[est.choice] >= est.tube_counts[autre]
+    attendu = est.iterative.coefficients if est.choice == "iteratif" else est.ransac.coefficients
+    np.testing.assert_array_equal(est.coefficients, attendu)
+    assert est.inlier_mask.sum() == est.tube_counts[est.choice]
+
+
+def test_auto_robust_is_accurate_with_outliers():
+    vrai, x, v, sigmas, _, rng = simuler(0.3)
+    assert rmse(vrai, AutoRobust(LONGUEUR, D, rng=rng).fit(x, v, sigmas)) < TOL_RMSE
+
+
+def test_auto_robust_avoids_a_broken_iterative_estimate():
+    # 1 seule itération sur des données très contaminées : la détection itérative reste loin, RANSAC non
+    vrai, x, v, sigmas, _, rng = simuler(0.6)
+    est = AutoRobust(LONGUEUR, D, max_iterations_iterative=1, max_iterations_ransac=3000, probability=None,
+                     rng=rng).fit(x, v, sigmas)
+    assert rmse(vrai, est.iterative) > rmse(vrai, est.ransac)
+    assert est.choice == "ransac"

@@ -20,7 +20,7 @@ positions, les sigma_i et le bruit restent les mêmes, seuls les points devenus 
 """
 import numpy as np
 
-FACTEUR_MAX = 1.5            # une voiture aberrante roule entre 0 et FACTEUR_MAX · v_max
+FACTEUR_MAX = 4            # une voiture aberrante roule entre 0 et FACTEUR_MAX · v_max
 
 
 class Outliers:
