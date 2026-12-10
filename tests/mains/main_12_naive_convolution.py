@@ -1,4 +1,4 @@
-"""Main 10 - Robustesse : la méthode NAÏVE et la méthode CONVOLUTION côte à côte, boucle par boucle.
+"""Main 12 - Robustesse : la méthode NAÏVE et la méthode CONVOLUTION côte à côte, boucle par boucle.
 Voir src/vitesse/robust.py.
 
   - colonne de gauche  : méthode naïve (référence à battre). À chaque boucle, e_i = (v_i - v_chapeau(x_i)) / sigma_i
@@ -208,12 +208,12 @@ def main():
                  f"(graine {graine})")
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
-    fig.savefig(dossier / "10_rejet_iteratif.png", dpi=130)
+    fig.savefig(dossier / "12_naive_convolution.png", dpi=130)
 
     # ---------------------------- figures 2 et 3 : les résidus de chaque méthode ----------------------------
     for nom, (boucles, _, fichier) in methodes.items():
         figure_residus(nom, boucles, x, v, sigmas, aberrantes, graine).savefig(
-            dossier / f"10_residus_{fichier}.png", dpi=130)
+            dossier / f"12_residus_{fichier}.png", dpi=130)
     if AFFICHER:
         plt.show()
 
