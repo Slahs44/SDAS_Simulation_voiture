@@ -24,6 +24,7 @@ import numpy as np
 
 from vitesse import (IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng,
                      generate_positions)
+from vitesse.couleurs import COULEURS
 from vitesse.maximum_likelihood import basis_matrix, normal_matrix
 
 # ----------------------------------------------------------------------
@@ -51,7 +52,7 @@ P_RANSAC = 0.99                         # RANSAC : proba d'avoir tiré au moins 
                                         # (TP6 : p_ransac) ; None : exactement NB_IT_RANSAC tirages
 
 # --- partie 2 : balayage en epsilon ---
-LISTE_EPSILON = [k for k in range(0, 90, 5)]
+LISTE_EPSILON = [k/100 for k in range(0, 90, 5)]
 N_TIRAGES_BALAYAGE = 200                # tirages du bruit pour chaque epsilon
 NB_SIGMA_PRECISION = 3                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
 
@@ -60,11 +61,11 @@ AFFICHER = True                         # True : ouvre les fenêtres des graphiq
 
 NOM_LMS = "moindres carrés (LMS" + (", pondérés 1/sigma_i²)" if MOINDRES_CARRES == "sigma_variable" else ")")
 ESTIMATEURS = {                         # nom -> (couleur, style de trait, légende)
-    "lms": ("tab:blue", "-", NOM_LMS),
-    # "iteratif_1": ("tab:olive", "--", "détection itérative, 1 itération"),
-    "iteratif": ("tab:orange", "-", "détection itérative (après convergence)"),
-    # "ransac_sans_C": ("tab:pink", "--", "RANSAC sans l'étape (C)"),
-    "ransac": ("tab:purple", "-", "RANSAC avec l'étape (C)"),
+    "lms": (COULEURS[MOINDRES_CARRES], "-", NOM_LMS),
+    # "iteratif_1": (COULEURS["iteratif_1"], "--", "détection itérative, 1 itération"),
+    "iteratif": (COULEURS["iteratif"], "-", "détection itérative (après convergence)"),
+    # "ransac_sans_C": (COULEURS["ransac_sans_C"], "--", "RANSAC sans l'étape (C)"),
+    "ransac": (COULEURS["ransac"], "-", "RANSAC avec l'étape (C)"),
 }
 
 
@@ -189,11 +190,11 @@ def tracer_realisation(vrai, x, aberrants, v, estimes, titre):
     grille = np.linspace(0, LONGUEUR, 300)
     P_grille = basis_matrix(grille, LONGUEUR, D, BASE)
     fig, ax = plt.subplots(figsize=(10, 6), layout="constrained")
-    ax.scatter(x[~aberrants], v[~aberrants], s=18, c="tab:gray", marker="+", linewidths=0.7, alpha=0.6,
+    ax.scatter(x[~aberrants], v[~aberrants], s=18, c=COULEURS["normales"], marker="+", linewidths=0.7, alpha=0.6,
                label="voitures normales")
-    ax.scatter(x[aberrants], v[aberrants], s=18, c="tab:red", marker="x", linewidths=0.8, alpha=0.7,
+    ax.scatter(x[aberrants], v[aberrants], s=18, c=COULEURS["aberrantes"], marker="x", linewidths=0.8, alpha=0.7,
                label=f"voitures aberrantes ({aberrants.sum()})")
-    ax.plot(grille, vrai.speed(grille), "k-", lw=2.5, label="vraie vitesse v(x)")
+    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse v(x)")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         ax.plot(grille, np.dot(P_grille, estimes[nom][0]), color=couleur, ls=style, lw=2, label=legende)
     ax.set_xlabel("position x [m]")
@@ -213,9 +214,9 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
                     label=legende)
         ecart = np.sqrt(bcr[n])
         t = np.linspace(c_vrai[n] - 4 * ecart, c_vrai[n] + 4 * ecart, 200)
-        ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), "k:", lw=1.5,
+        ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), ":", color=COULEURS["bcr"], lw=1.5,
                 label="Normale(c_n, BCR) : la meilleure précision possible")
-        ax.axvline(c_vrai[n], color="k", ls="--", lw=1.5, label="vraie valeur c_n")
+        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur c_n")
         ax.set_title(f"c_{n} = {c_vrai[n]:.4g}")
         ax.set_xlabel(f"ĉ_{n}")
         ax.tick_params(labelsize=8)
@@ -232,7 +233,7 @@ def tracer_balayage(rmse, prec_rmse, rmse_bcr, reglages):
     précision), et le niveau de la BCR."""
     fig, ax = plt.subplots(figsize=(10, 5.5), layout="constrained")
     pourcents = [100 * e for e in LISTE_EPSILON]
-    ax.plot(pourcents, rmse_bcr, "k--", marker="o", ms=4, lw=1.5, label="BCR : meilleure précision possible")
+    ax.plot(pourcents, rmse_bcr, "--", color=COULEURS["bcr"], marker="o", ms=4, lw=1.5, label="BCR : meilleure précision possible")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         valeur = np.array(rmse[nom])
         haut = NB_SIGMA_PRECISION * np.array(prec_rmse[nom])

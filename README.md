@@ -39,6 +39,8 @@ python tests/mains/main_09_robustesse.py          # robustesse : erreur des 2 es
 python tests/mains/main_10_ransac.py              # TP6 : RANSAC vs moindres carrés (histogrammes, biais/variance/EQM vs BCR, nombre de tirages)
 python tests/mains/main_11_comparaison_robustes.py # TP6 : moindres carrés, détection itérative et RANSAC, puis erreur en fonction de epsilon
 python tests/mains/main_12_selection_automatique.py # choix automatique itérative / RANSAC : le plus de voitures dans le tube ± X sigma_i
+python tests/mains/main_13_ransac_iteratif.py      # RANSAC pour initialiser la détection itérative, et choix automatique entre les 3 méthodes
+python tests/mains/main_14_polynome_creux.py       # même étude que le main 13 avec une vitesse à creux : V0 -> V_LIMITE -> V_MIN_LOCAL -> V_LIMITE -> VL
 python src/vitesse/noise.py                 # vérification du sigma variable par voiture (règle des 3 sigma)
 ```
 Chaque main (et chaque test) commence par une section **PARAMETRES** : c'est là qu'on change les valeurs.

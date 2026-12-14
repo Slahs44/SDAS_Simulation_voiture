@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from vitesse import (AutoRobust, IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng,
+from vitesse import (AutoRobust, IterativeRejection, MaximumLikelihood, Noise, Outliers, Ransac, RansacIterative, SpeedPolynomial, create_rng,
                      generate_positions, simulate_speeds)
 
 # ----------------------------------------------------------------------
@@ -153,3 +153,38 @@ def test_auto_robust_avoids_a_broken_iterative_estimate():
                      rng=rng).fit(x, v, sigmas)
     assert rmse(vrai, est.iterative) > rmse(vrai, est.ransac)
     assert est.choice == "ransac"
+
+
+# --------------------- RANSAC pour initialiser la détection itérative ---------------------
+def test_ransac_iterative_starts_from_ransac():
+    _, x, v, sigmas, _, rng = simuler(0.3)
+    est = RansacIterative(LONGUEUR, D, rng=rng).fit(x, v, sigmas)
+    seul = IterativeRejection(LONGUEUR, D).fit(x, v, sigmas, start=est.ransac.coefficients)
+    np.testing.assert_allclose(est.coefficients, seul.coefficients)
+    assert est.iterative.coefficients_lms is None                      # pas d'étape (A) : on part de RANSAC
+    assert est.iterative.n_iterations >= 1
+
+
+def test_ransac_iterative_is_at_least_as_good_as_ransac():
+    vrai, x, v, sigmas, _, rng = simuler(0.3)
+    est = RansacIterative(LONGUEUR, D, rng=rng).fit(x, v, sigmas)
+    assert rmse(vrai, est) < TOL_RMSE
+    assert rmse(vrai, est) <= rmse(vrai, est.ransac) + 0.05
+
+
+def test_iterative_start_must_have_the_right_size():
+    _, x, v, sigmas, _, _ = simuler(0.0)
+    with pytest.raises(ValueError):
+        IterativeRejection(LONGUEUR, D).fit(x, v, sigmas, start=np.zeros(D))
+
+
+def test_auto_robust_with_three_methods_runs_ransac_once():
+    _, x, v, sigmas, _, rng = simuler(0.3)
+    est = AutoRobust(LONGUEUR, D, rng=rng, methods=("iteratif", "ransac", "ransac_iteratif")).fit(x, v, sigmas)
+    assert set(est.tube_counts) == {"iteratif", "ransac", "ransac_iteratif"}
+    assert est.ransac_iterative.ransac is est.ransac
+    assert est.tube_counts[est.choice] == max(est.tube_counts.values())
+    with pytest.raises(ValueError):
+        AutoRobust(LONGUEUR, D, methods=("ransac",))                     # au moins 2 méthodes
+    with pytest.raises(ValueError):
+        AutoRobust(LONGUEUR, D, methods=("ransac", "inconnue"))

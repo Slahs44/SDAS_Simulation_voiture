@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from vitesse import MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng, generate_positions
+from vitesse.couleurs import COULEURS
 from vitesse.maximum_likelihood import normal_matrix
 
 # ----------------------------------------------------------------------
@@ -49,9 +50,9 @@ AFFICHER = True                         # True : ouvre les fenêtres des graphiq
 
 NOM_LMS = "moindres carrés (LMS" + (", pondérés 1/sigma_i²)" if MOINDRES_CARRES == "sigma_variable" else ")")
 ESTIMATEURS = {                         # nom -> (couleur, légende)
-    "lms": ("tab:blue", NOM_LMS),
-    "ransac_sans_C": ("tab:pink", "RANSAC sans l'étape (C)"),
-    "ransac": ("tab:purple", "RANSAC avec l'étape (C)"),
+    "lms": (COULEURS[MOINDRES_CARRES], NOM_LMS),
+    "ransac_sans_C": (COULEURS["ransac_sans_C"], "RANSAC sans l'étape (C)"),
+    "ransac": (COULEURS["ransac"], "RANSAC avec l'étape (C)"),
 }
 
 
@@ -141,11 +142,11 @@ def tracer_realisation(vrai, x, sigmas, aberrants, premier, titre):
     v, ransac = premier
     grille = np.linspace(0, LONGUEUR, 300)
     fig, ax = plt.subplots(figsize=(10, 6), layout="constrained")
-    ax.scatter(x[~aberrants], v[~aberrants], s=18, c="tab:gray", marker="+", linewidths=0.7, alpha=0.6,
+    ax.scatter(x[~aberrants], v[~aberrants], s=18, c=COULEURS["normales"], marker="+", linewidths=0.7, alpha=0.6,
                label="voitures normales")
-    ax.scatter(x[aberrants], v[aberrants], s=18, c="tab:red", marker="x", linewidths=0.8, alpha=0.7,
+    ax.scatter(x[aberrants], v[aberrants], s=18, c=COULEURS["aberrantes"], marker="x", linewidths=0.8, alpha=0.7,
                label=f"voitures aberrantes ({aberrants.sum()})")
-    ax.plot(grille, vrai.speed(grille), "k-", lw=2.5, label="vraie vitesse v(x)")
+    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse v(x)")
     lms = MaximumLikelihood(LONGUEUR, D, BASE, MOINDRES_CARRES).fit(x, v, sigmas=sigmas)
     courbes = {"lms": lms.speed(grille), "ransac_sans_C": ransac.speed_from(ransac.coefficients_without_refit, grille),
                "ransac": ransac.speed(grille)}
@@ -169,9 +170,9 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
             ax.hist(estimes[nom][:, n], bins=40, density=True, histtype="step", lw=2, color=couleur, label=legende)
         ecart = np.sqrt(bcr[n])
         t = np.linspace(c_vrai[n] - 4 * ecart, c_vrai[n] + 4 * ecart, 200)
-        ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), "k:", lw=1.5,
+        ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), ":", color=COULEURS["bcr"], lw=1.5,
                 label="Normale(c_n, BCR) : la meilleure précision possible")
-        ax.axvline(c_vrai[n], color="k", ls="--", lw=1.5, label="vraie valeur c_n")
+        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur c_n")
         ax.set_title(f"c_{n} = {c_vrai[n]:.4g}")
         ax.set_xlabel(f"ĉ_{n}")
         ax.tick_params(labelsize=8)
@@ -186,7 +187,7 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
 def tracer_iterations(n_iterations, ransac, w, titre):
     """Nombre de tirages faits par RANSAC sur chaque échantillon (comme la figure 4 de EtudeRobustesse.m)."""
     fig, ax = plt.subplots(figsize=(10, 4.5), layout="constrained")
-    ax.plot(np.arange(1, len(n_iterations) + 1), n_iterations, lw=1, color="tab:purple", label="tirages faits")
+    ax.plot(np.arange(1, len(n_iterations) + 1), n_iterations, lw=1, color=COULEURS["ransac"], label="tirages faits")
     ax.axhline(NB_IT_RANSAC, color="tab:red", ls="--", label=f"plafond NB_IT_RANSAC = {NB_IT_RANSAC}")
     theorique = min(ransac.safety_factor * ransac.required_iterations(w), NB_IT_RANSAC)
     ax.axhline(theorique, color="k", ls=":",

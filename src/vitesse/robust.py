@@ -42,7 +42,13 @@ Une voiture aberrante qui tombe par hasard à moins de T_i de la courbe n'est pa
    N_R = min(safety_factor · N, max_iterations) après chaque tirage (comme estim_MC_ransac.m, avec le même facteur 3).
    probability=None : pas de recalcul, on fait exactement max_iterations tirages.
 
-3) AutoRobust : choisit automatiquement, pour CHAQUE jeu de données, entre la détection itérative et RANSAC.
+3) RansacIterative : RANSAC sert à INITIALISER la détection itérative. On remplace l'étape (A) de la méthode 1
+   (moindres carrés sur toutes les voitures, faussés par les aberrantes) par le résultat de RANSAC avec l'étape (C),
+   puis on boucle (B)-(C)-(D) jusqu'à convergence. On cumule les deux avantages : un départ qui ne dépend pas des
+   aberrantes (RANSAC) et un affinage jusqu'à convergence (méthode itérative), au lieu d'une seule étape (C).
+
+4) AutoRobust : choisit automatiquement, pour CHAQUE jeu de données, entre plusieurs méthodes robustes
+   (par défaut la détection itérative et RANSAC ; methods=... pour ajouter "ransac_iteratif").
    On calcule les deux estimations, puis on compte les voitures dans le « tube » de ± tube_threshold · sigma_i
    autour de chaque courbe estimée. On garde la courbe dont le tube contient le PLUS de voitures (à égalité : la
    plus petite somme des (r_i / sigma_i)² dans le tube). C'est le même critère que l'étape (B) de RANSAC : la courbe
@@ -132,12 +138,22 @@ class IterativeRejection(_RobustBase):
         self.coefficients_one_iteration = None
         self.n_iterations = None        # nombre d'estimations (C) faites
 
-    def fit(self, x, v, sigmas):
+    def fit(self, x, v, sigmas, start=None):
+        """start : None -> étape (A) = moindres carrés sur toutes les voitures (TP6) ;
+                   des coefficients (dans la base choisie) -> on part de cette courbe à la place de (A)
+                   (RansacIterative part ainsi du résultat de RANSAC). coefficients_lms vaut alors None."""
         x, v, sigmas = _check_data(x, v, sigmas, self.degree)
         P = basis_matrix(x, self.length, self.degree, self.basis)
 
-        c = self._least_squares(x, v, sigmas)                        # (A)
-        self.coefficients_lms = c
+        if start is None:
+            c = self._least_squares(x, v, sigmas)                    # (A)
+            self.coefficients_lms = c
+        else:
+            c = np.asarray(start, dtype=float)
+            if c.shape != (self.degree + 1,):
+                raise ValueError(f"start doit contenir {self.degree + 1} coefficients")
+            self.coefficients_lms = None
+        self.coefficients_one_iteration = None
         mask = np.ones(len(x), dtype=bool)
         self.n_iterations = 0
         while self.n_iterations < self.max_iterations:
@@ -237,6 +253,34 @@ class Ransac(_RobustBase):
         return self
 
 
+class RansacIterative(_RobustBase):
+    """RANSAC pour initialiser la détection itérative.
+
+        estimateur = RansacIterative(length=1500, degree=4, threshold=3.0, rng=rng)
+        estimateur.fit(x, v, sigmas)
+        estimateur.coefficients         # après convergence de la détection itérative partie de RANSAC
+        estimateur.ransac               # le Ransac ajusté (estimateur.ransac.coefficients : le point de départ)
+        estimateur.iterative            # la détection itérative ajustée (n_iterations, inlier_mask, ...)"""
+
+    def __init__(self, length, degree, basis="canonique", estimator="sigma_variable", threshold=3.0,
+                 max_iterations_iterative=100, max_iterations_ransac=1000, probability=0.999, safety_factor=3,
+                 rng=None):
+        """Mêmes paramètres que Ransac et IterativeRejection (threshold est commun aux deux)."""
+        super().__init__(length, degree, basis, estimator, threshold)
+        self.ransac = Ransac(length, degree, basis, estimator, threshold, max_iterations_ransac, probability,
+                             safety_factor, rng)
+        self.iterative = IterativeRejection(length, degree, basis, estimator, threshold, max_iterations_iterative)
+
+    def fit(self, x, v, sigmas, ransac_done=False):
+        """ransac_done=True : self.ransac est déjà ajusté sur ces mêmes données (on ne le refait pas)."""
+        if not ransac_done:
+            self.ransac.fit(x, v, sigmas)
+        self.iterative.fit(x, v, sigmas, start=self.ransac.coefficients)
+        self.coefficients = self.iterative.coefficients
+        self.inlier_mask = self.iterative.inlier_mask
+        return self
+
+
 class AutoRobust(_RobustBase):
     """Sélection automatique entre la détection itérative et RANSAC : le plus grand tube gagne.
 
@@ -245,32 +289,51 @@ class AutoRobust(_RobustBase):
         estimateur.choice            # "iteratif" ou "ransac" : la méthode retenue
         estimateur.coefficients      # ses coefficients
         estimateur.tube_counts       # {"iteratif": nb de voitures dans son tube, "ransac": ...}
-        estimateur.iterative, estimateur.ransac   # les deux estimateurs ajustés"""
+        estimateur.iterative, estimateur.ransac   # les deux estimateurs ajustés
+        estimateur.ransac_iterative               # RANSAC + détection itérative (si "ransac_iteratif" est demandé)
 
-    METHODES = ("iteratif", "ransac")
+    Avec methods=("iteratif", "ransac", "ransac_iteratif"), RANSAC n'est calculé qu'une fois : il sert à la fois de
+    candidat et de point de départ à "ransac_iteratif"."""
+
+    METHODES = ("iteratif", "ransac", "ransac_iteratif")       # méthodes possibles
 
     def __init__(self, length, degree, basis="canonique", estimator="sigma_variable", threshold=3.0,
                  tube_threshold=None, max_iterations_iterative=100, max_iterations_ransac=1000, probability=0.999,
-                 safety_factor=3, rng=None):
-        """threshold      : seuil de détection des deux méthodes robustes (T_i = threshold · sigma_i).
+                 safety_factor=3, rng=None, methods=("iteratif", "ransac")):
+        """threshold      : seuil de détection des méthodes robustes (T_i = threshold · sigma_i).
         tube_threshold : X, demi-largeur du tube de sélection en sigma_i (None : la même valeur que threshold).
+        methods        : les méthodes candidates, parmi "iteratif", "ransac" et "ransac_iteratif" (au moins 2).
         Les autres paramètres sont ceux de IterativeRejection et de Ransac."""
         super().__init__(length, degree, basis, estimator, threshold)
         tube_threshold = threshold if tube_threshold is None else tube_threshold
         if tube_threshold <= 0:
             raise ValueError("tube_threshold doit être > 0")
         self.tube_threshold = float(tube_threshold)
+        methods = tuple(methods)
+        if len(methods) < 2 or len(set(methods)) != len(methods) or not set(methods) <= set(self.METHODES):
+            raise ValueError(f"methods : au moins 2 méthodes différentes parmi {self.METHODES}")
+        self.methods = methods
         self.iterative = IterativeRejection(length, degree, basis, estimator, threshold, max_iterations_iterative)
         self.ransac = Ransac(length, degree, basis, estimator, threshold, max_iterations_ransac, probability,
                              safety_factor, rng)
+        self.ransac_iterative = RansacIterative(length, degree, basis, estimator, threshold, max_iterations_iterative,
+                                                max_iterations_ransac, probability, safety_factor, rng)
+        self.ransac_iterative.ransac = self.ransac                    # le même RANSAC : calculé une seule fois
         self.choice = None
         self.tube_counts = None
 
     def fit(self, x, v, sigmas):
         x, v, sigmas = _check_data(x, v, sigmas, self.degree)
         P = basis_matrix(x, self.length, self.degree, self.basis)
-        candidats = {"iteratif": self.iterative.fit(x, v, sigmas).coefficients,
-                     "ransac": self.ransac.fit(x, v, sigmas).coefficients}
+        candidats = {}
+        if "iteratif" in self.methods:
+            candidats["iteratif"] = self.iterative.fit(x, v, sigmas).coefficients
+        if "ransac" in self.methods or "ransac_iteratif" in self.methods:
+            self.ransac.fit(x, v, sigmas)
+            if "ransac" in self.methods:
+                candidats["ransac"] = self.ransac.coefficients
+        if "ransac_iteratif" in self.methods:
+            candidats["ransac_iteratif"] = self.ransac_iterative.fit(x, v, sigmas, ransac_done=True).coefficients
         self.tube_counts, erreurs, tubes = {}, {}, {}
         for nom, c in candidats.items():
             residus = (v - np.dot(P, c)) / sigmas                            # résidus en nombre de sigma_i
@@ -278,7 +341,7 @@ class AutoRobust(_RobustBase):
             self.tube_counts[nom] = int(tubes[nom].sum())
             erreurs[nom] = np.sum(residus[tubes[nom]] ** 2)
         # le plus de voitures dans le tube ; à égalité, la plus petite erreur dans le tube
-        self.choice = max(self.METHODES, key=lambda nom: (self.tube_counts[nom], -erreurs[nom]))
+        self.choice = max(self.methods, key=lambda nom: (self.tube_counts[nom], -erreurs[nom]))
         self.coefficients = candidats[self.choice]
         self.inlier_mask = tubes[self.choice]
         return self
