@@ -15,6 +15,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from vitesse.outliers import FACTEUR_MAX
 from vitesse import MaximumLikelihood, Noise, Outliers, SpeedPolynomial, create_rng, generate_positions, simulate_speeds
 
 # ----------------------------------------------------------------------
@@ -35,8 +36,8 @@ EPSILON = 0.9                           # proportion de voitures aberrantes (0 =
 
 # --- l'étude Monte-Carlo (graphique du bas) ---
 ESTIMATEURS_MC = {                      # nom -> (couleur, marqueur, légende)   (mêmes couleurs que le main 7)
-    "sigma_constant": ("tab:green", "s", "sigma constant (TP2)"),
-    "sigma_variable": ("tab:orange", "D", "sigma_i connus (pondéré 1/sigma_i²)"),
+    "sigma_constant": ("tab:green", "s", "$\\sigma$ constant (TP2)"),
+    "sigma_variable": ("tab:orange", "D", "$\\sigma_i$ connus (pondéré $1/\\sigma_i^2$)"),
 }
 LISTE_EPSILON = [0.0, 0.01, 0.02, 0.05, 0.10, 0.20, 0.30, 0.50]
 N_SIMULATIONS = 100                     # simulations par point de la courbe
@@ -101,15 +102,15 @@ def main():
                  label="voitures normales")
     haut.scatter(x[aberrants.last_mask], v[aberrants.last_mask], s=18, c="tab:red", marker="x", linewidths=0.8,
                  alpha=0.7, label=f"voitures aberrantes ({aberrants.last_mask.sum()})")
-    haut.plot(grille, vrai.speed(grille), "b-", lw=2.2, label="vraie vitesse v(x)")
+    haut.plot(grille, vrai.speed(grille), "b-", lw=2.2, label="vraie vitesse $v(x)$")
     haut.plot(grille, est_propre.speed(grille), "g--", lw=2,
               label=f"estimation, données propres : RMSE {rmse_propre:.2f} km/h")
     haut.plot(grille, est_contamine.speed(grille), color="tab:orange", ls="-.", lw=2,
               label=f"estimation, données contaminées : RMSE {rmse_contamine:.2f} km/h")
-    haut.set_xlabel("position x [m]")
+    haut.set_xlabel("position $x$ [m]")
     haut.set_ylabel("vitesse [km/h]")
-    haut.set_title(f"Robustesse ({ESTIMATEUR}) : epsilon = {EPSILON:.0%}, aberrantes entre 0 et "
-                   f"{1.5 * V_LIMITE:g} km/h (graine {graine})")
+    haut.set_title(f"Robustesse ({ESTIMATEUR}) : $\\varepsilon$ = {EPSILON:.0%}, aberrantes entre 0 et "
+                   f"{FACTEUR_MAX * V_LIMITE:g} km/h (graine {graine})")
     haut.grid(alpha=0.3)
     haut.set_ylim(top=1.9 * V_LIMITE)                     # de la place en haut pour la légende
     haut.legend(fontsize=8, loc="upper center", ncols=2)
@@ -120,8 +121,8 @@ def main():
         bas.plot([100 * e for e in LISTE_EPSILON], rmse[nom], marker=marqueur, ms=taille, ls=style, lw=trait,
                  color=couleur, label=legende)
         bas.axhline(rmse[nom][LISTE_EPSILON.index(0.0)], color=couleur, ls=":", alpha=0.7,
-                    label=f"{legende}, sans aberrantes (epsilon = 0)")
-    bas.set_xlabel("epsilon : proportion de voitures aberrantes [%]")
+                    label=f"{legende}, sans aberrantes ($\\varepsilon = 0$)")
+    bas.set_xlabel("$\\varepsilon$ : proportion de voitures aberrantes [%]")
     bas.set_ylabel("RMSE de la courbe [km/h]")
     bas.set_title(f"Monte-Carlo : {N_SIMULATIONS} simulations par point")
     bas.grid(alpha=0.3)

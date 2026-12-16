@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from vitesse import MaximumLikelihood, Noise, Outliers, Ransac, SpeedPolynomial, create_rng, generate_positions
-from vitesse.couleurs import COULEURS
+from vitesse.couleurs import COULEURS, sans_latex
 from vitesse.maximum_likelihood import normal_matrix
 
 # ----------------------------------------------------------------------
@@ -48,7 +48,7 @@ P_RANSAC = 0.99                         # proba d'avoir tiré au moins une fois 
 GRAINE = None                           # None = aléatoire (graine affichée) ; un entier = reproductible
 AFFICHER = True                         # True : ouvre les fenêtres des graphiques ; False : sauvegarde seulement
 
-NOM_LMS = "moindres carrés (LMS" + (", pondérés 1/sigma_i²)" if MOINDRES_CARRES == "sigma_variable" else ")")
+NOM_LMS = "moindres carrés (LMS" + (", pondérés $1/\\sigma_i^2$)" if MOINDRES_CARRES == "sigma_variable" else ")")
 ESTIMATEURS = {                         # nom -> (couleur, légende)
     "lms": (COULEURS[MOINDRES_CARRES], NOM_LMS),
     "ransac_sans_C": (COULEURS["ransac_sans_C"], "RANSAC sans l'étape (C)"),
@@ -80,7 +80,7 @@ def statistiques(c_est, c_vrai):
 
 def afficher_statistiques(legende, s, bcr):
     print("-" * 110)
-    print(f"{legende} :")
+    print(f"{sans_latex(legende)} :")
     for n in range(len(bcr)):
         print(f"  c_{n} : biais {s['biais'][n]:+.3e} ± {s['prec_biais'][n]:.1e}   "
               f"var {s['var'][n]:.3e} ± {s['prec_var'][n]:.1e} (var/BCR {s['var'][n] / bcr[n]:6.2f})   "
@@ -125,8 +125,8 @@ def main():
     # 4) Figures
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
-    titre = (f"{EPSILON:.0%} de voitures aberrantes, seuil {SEUIL:g} sigma_i, "
-             f"p_ransac {P_RANSAC}, au plus {NB_IT_RANSAC} tirages (graine {graine})")
+    titre = (f"{EPSILON:.0%} de voitures aberrantes, seuil ${SEUIL:g}\\,\\sigma_i$, "
+             f"$p_{{\\mathrm{{ransac}}}}$ = {P_RANSAC}, au plus {NB_IT_RANSAC} tirages (graine {graine})")
     tracer_realisation(vrai, x, sigmas, aberrants, premier, titre).savefig(dossier / "10_ransac_realisation.png", dpi=150)
     tracer_histogrammes(estimes, c_vrai, bcr, titre).savefig(dossier / "10_ransac_histogrammes.png", dpi=150)
     if P_RANSAC is not None:
@@ -146,13 +146,13 @@ def tracer_realisation(vrai, x, sigmas, aberrants, premier, titre):
                label="voitures normales")
     ax.scatter(x[aberrants], v[aberrants], s=18, c=COULEURS["aberrantes"], marker="x", linewidths=0.8, alpha=0.7,
                label=f"voitures aberrantes ({aberrants.sum()})")
-    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse v(x)")
+    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse $v(x)$")
     lms = MaximumLikelihood(LONGUEUR, D, BASE, MOINDRES_CARRES).fit(x, v, sigmas=sigmas)
     courbes = {"lms": lms.speed(grille), "ransac_sans_C": ransac.speed_from(ransac.coefficients_without_refit, grille),
                "ransac": ransac.speed(grille)}
     for nom, (couleur, legende) in ESTIMATEURS.items():
         ax.plot(grille, courbes[nom], color=couleur, lw=2, ls="--" if nom == "ransac_sans_C" else "-", label=legende)
-    ax.set_xlabel("position x [m]")
+    ax.set_xlabel("position $x$ [m]")
     ax.set_ylabel("vitesse [km/h]")
     ax.set_title(f"Une réalisation : {titre}\nRANSAC : {ransac.n_iterations} tirages, "
                  f"{ransac.n_inliers} voitures gardées sur {len(x)}", fontsize=10)
@@ -171,10 +171,10 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
         ecart = np.sqrt(bcr[n])
         t = np.linspace(c_vrai[n] - 4 * ecart, c_vrai[n] + 4 * ecart, 200)
         ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), ":", color=COULEURS["bcr"], lw=1.5,
-                label="Normale(c_n, BCR) : la meilleure précision possible")
-        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur c_n")
-        ax.set_title(f"c_{n} = {c_vrai[n]:.4g}")
-        ax.set_xlabel(f"ĉ_{n}")
+                label="$\\mathcal{N}(c_n, \\mathrm{BCR})$ : la meilleure précision possible")
+        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur $c_n$")
+        ax.set_title(f"$c_{{{n}}}$ = {c_vrai[n]:.4g}")
+        ax.set_xlabel(f"$\\hat{{c}}_{{{n}}}$")
         ax.tick_params(labelsize=8)
         ax.grid(alpha=0.3)
     axes[0, 0].set_ylabel("densité")

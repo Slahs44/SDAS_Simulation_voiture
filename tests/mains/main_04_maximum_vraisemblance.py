@@ -17,7 +17,7 @@ LONGUEUR = 1500.0                       # longueur du tronçon [m]
 V0 = 40.0                               # vitesse au début du tronçon [km/h]
 VL = 35.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
 V_LIMITE = 90.0                         # limite de vitesse du tronçon [km/h]
-D = 6                                   # degré du polynôme
+D = 4                                   # degré du polynôme
 COEFS_LIBRES = None                     # None = calcul automatique ; ou une liste [c2, ..., cd]
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 100                          # nombre de points mesurés
@@ -67,12 +67,12 @@ def main():
     # 4) Tracer
     plt.figure(figsize=(9, 5))
     plt.scatter(x, v, s=25, c="red", marker="+", linewidths=0.8, alpha=0.8, label=f"mesures ({N_POINTS} voitures)")
-    plt.plot(grille, vrai.speed(grille), "b-", lw=2, label="vraie vitesse v(x)")
-    plt.plot(grille, centre, "g--", lw=2, label=f"estimation (degre {D_ESTIME})")
+    plt.plot(grille, vrai.speed(grille), "b-", lw=2, label="vraie vitesse $v(x)$")
+    plt.plot(grille, centre, "g--", lw=2, label=f"estimation (degré {D_ESTIME})")
     #plt.fill_between(grille, centre - demi_largeur, centre + demi_largeur, color="green", alpha=0.15, label=f"estimation ± {N_SIGMA:g} sigma global")
-    plt.xlabel("position x [m]")
+    plt.xlabel("position $x$ [m]")
     plt.ylabel("vitesse [km/h]")
-    plt.title(f"Maximum de vraisemblance ({ESTIMATEUR}, base {BASE}) : $\sigma_i$ dans [{ALPHA1}, {ALPHA2}], N= {N_POINTS},\n(graine {graine})")
+    plt.title(f"Maximum de vraisemblance ({ESTIMATEUR}, base {BASE}) : $\\sigma_i \\in [{ALPHA1}, {ALPHA2}]$, $N$ = {N_POINTS},\n(graine {graine})")
     plt.grid(alpha=0.3)
     plt.legend()
     dossier = Path(__file__).resolve().parents[2] / "figures"

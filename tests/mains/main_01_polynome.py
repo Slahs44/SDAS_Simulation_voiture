@@ -39,19 +39,19 @@ def main():
     # 2) Tracer : vitesse (gauche) et accélération (droite)
     fig, axs = plt.subplots(1, 2, figsize=(13, 4.5))
     ax = axs[0]
-    ax.plot(x, poly.speed(x), "r-", lw=2, label=f"v(x), degre {D}")
-    ax.plot([0, LONGUEUR], [V0, VL], "ko", label="(0, V0) et (L, VL)")
+    ax.plot(x, poly.speed(x), "r-", lw=2, label=f"$v(x)$, degré {D}")
+    ax.plot([0, LONGUEUR], [V0, VL], "ko", label="$(0, V_0)$ et $(L, V_L)$")
     ax.plot(x_max, v_max, "g^", ms=9, label=f"maximum ({v_max:.1f} km/h)")
     ax.axhline(V_LIMITE, color="gray", ls="--", label=f"limite {V_LIMITE:.0f} km/h")
-    ax.set(xlabel="position x [m]", ylabel="vitesse [km/h]", title="Polynome de vitesse")
+    ax.set(xlabel="position $x$ [m]", ylabel="vitesse [km/h]", title="Polynôme de vitesse $v(x)$")
     ax.grid(alpha=0.3)
     ax.legend()
 
     ax = axs[1]
     ax.plot(x, a, "b-", lw=2)
     ax.axhline(0, color="gray", lw=0.8)
-    ax.set(xlabel="position x [m]", ylabel="acceleration [m/s²]",
-           title=f"Acceleration a = v · dv/dx   (limite autorisee : ±{A_MAX_G} g)")
+    ax.set(xlabel="position $x$ [m]", ylabel="accélération $a$ [m/s²]",
+           title=f"Accélération $a = v\\,\\mathrm{{d}}v/\\mathrm{{d}}x$   (limite autorisée : $\\pm${A_MAX_G} g)")
     ax.grid(alpha=0.3)
 
     # 3) Sauvegarder dans figures/ (à la racine du projet), puis afficher si demandé

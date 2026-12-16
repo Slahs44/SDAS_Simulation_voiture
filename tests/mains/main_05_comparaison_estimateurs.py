@@ -17,7 +17,7 @@ LONGUEUR = 1500.0                       # longueur du tronçon [m]
 V0 = 40.0                               # vitesse au début du tronçon [km/h]
 VL = 35.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
 V_LIMITE = 90.0                         # limite de vitesse du tronçon [km/h]
-D = 6                                   # degré du polynôme
+D = 4                                   # degré du polynôme
 COEFS_LIBRES = None                     # None = calcul automatique ; ou une liste [c2, ..., cd]
 ALPHA1, ALPHA2 = 2.0, 45.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 10000                          # nombre de points mesurés (= de voitures)
@@ -27,8 +27,8 @@ GRAINE = None                           # None = aléatoire (graine affichée) ;
 AFFICHER = True                         # True : ouvre la fenêtre du graphique ; False : sauvegarde seulement
 
 ESTIMATEURS = {                         # nom -> (couleur, style de trait, légende)
-    "sigma_constant": ("tab:green", "--", "sigma constant (TP2)"),
-    "sigma_variable": ("tab:orange", "-.", "sigma_i connus (pondéré 1/sigma_i²)"),
+    "sigma_constant": ("tab:green", "--", "$\\sigma$ constant (TP2)"),
+    "sigma_variable": ("tab:orange", "-.", "$\\sigma_i$ connus (pondéré $1/\\sigma_i^2$)"),
 }
 
 
@@ -71,23 +71,23 @@ def main():
     # Les mesures sont colorées selon leur sigma_i : les voitures précises (foncées) pèsent plus pour "sigma_variable"
     nuage = haut.scatter(x, v, c=sigmas, cmap="viridis_r", marker="+", linewidths=0.8, vmin=ALPHA1, vmax=ALPHA2, s=22, alpha=0.8,
                          label=f"mesures ({N_POINTS} voitures)")
-    fig.colorbar(nuage, ax=[haut, bas], pad=0.01, label="sigma_i de la voiture [km/h]")
-    haut.plot(grille, vraie_courbe, "b-", lw=2.2, label="vraie vitesse v(x)")
+    fig.colorbar(nuage, ax=[haut, bas], pad=0.01, label="$\\sigma_i$ de la voiture [km/h]")
+    haut.plot(grille, vraie_courbe, "b-", lw=2.2, label="vraie vitesse $v(x)$")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         rmse = np.sqrt(np.mean(erreurs[nom] ** 2))
         haut.plot(grille, estimations[nom].speed(grille), color=couleur, ls=style, lw=2,
                   label=f"{legende} : RMSE {rmse:.2f} km/h")
     haut.set_ylabel("vitesse [km/h]")
     haut.set_title(f"Deux estimateurs du maximum de vraisemblance (degré {D_ESTIME}, base {BASE})\n"
-                   f"sigma_i dans [{ALPHA1}, {ALPHA2}] km/h, graine {graine}")
+                   f"$\\sigma_i \\in [{ALPHA1}, {ALPHA2}]$ km/h, graine {graine}")
     haut.grid(alpha=0.3)
     haut.legend(fontsize=9)
 
     bas.axhline(0.0, color="b", lw=1)
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         bas.plot(grille, erreurs[nom], color=couleur, ls=style, lw=2, label=legende)
-    bas.set_xlabel("position x [m]")
-    bas.set_ylabel("estimation - vraie [km/h]")
+    bas.set_xlabel("position $x$ [m]")
+    bas.set_ylabel("estimation $-$ vraie [km/h]")
     bas.grid(alpha=0.3)
 
     dossier = Path(__file__).resolve().parents[2] / "figures"

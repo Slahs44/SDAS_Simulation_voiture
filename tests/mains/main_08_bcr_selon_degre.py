@@ -23,6 +23,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from vitesse.outliers import FACTEUR_MAX
 from vitesse import MaximumLikelihood, Noise, Outliers, SpeedPolynomial, create_rng, generate_positions, simulate_speeds
 
 # ----------------------------------------------------------------------
@@ -43,8 +44,8 @@ GRAINE = None                           # graine du 1er nuage (None = tirée au 
 AFFICHER = True                         # True : ouvre la fenêtre du graphique ; False : sauvegarde seulement
 
 ESTIMATEURS = {                         # nom -> (couleur, marqueur, légende)   (mêmes couleurs que le main 7)
-    "sigma_constant": ("tab:green", "s", "sigma constant (TP2)"),
-    "sigma_variable": ("tab:orange", "D", "sigma_i connus (pondéré 1/sigma_i²)"),
+    "sigma_constant": ("tab:green", "s", "$\\sigma$ constant (TP2)"),
+    "sigma_variable": ("tab:orange", "D", "$\\sigma_i$ connus (pondéré $1/\\sigma_i^2$)"),
 }
 COULEUR_BCR = "tab:blue"
 LEGENDE_BCR = "BCR" if EPSILON == 0 else "BCR sans aberrantes (référence)"
@@ -92,7 +93,7 @@ def main():
     np.set_printoptions(precision=3, suppress=False, linewidth=150)
     print(f"{N_C} nuages de {N_POINTS} points par degre, base {BASE}, sigma_i dans [{ALPHA1}, {ALPHA2}] km/h")
     if EPSILON > 0:
-        print(f"epsilon = {EPSILON:.1%} de voitures aberrantes, entre 0 et {1.5 * V_LIMITE:g} km/h")
+        print(f"epsilon = {EPSILON:.1%} de voitures aberrantes, entre 0 et {FACTEUR_MAX * V_LIMITE:g} km/h")
     print(f"precision relative d'une variance : {precision_relative:.3f} (1 e.t.)")
     for d in degres:
         graines = (graine0 + (d - 2) * N_C + np.arange(N_C)) % 2**32
@@ -147,19 +148,19 @@ def tracer(mode, resultats, degres, precision_relative, graine0):
             tracer_variance(ax, mode, n, ds, bcr, resultats, decalage, precision_relative)
         ax.set_xticks(degres)
         ax.set_xlim(degres[0] - 0.5, degres[-1] + 0.5)
-        ax.set_title(f"c_{n}")
+        ax.set_title(f"$c_{{{n}}}$")
         ax.set_xlabel("degré d")
         ax.grid(alpha=0.3, which="both")
     for ax in axes[n_coefs:]:
         ax.set_visible(False)
-    etiquettes = {"variance": "variance du nuage des ĉ_n", "rapport": "variance / BCR", "biais": "biais / sqrt(BCR)"}
+    etiquettes = {"variance": "variance du nuage des $\\hat{c}_n$", "rapport": "variance / BCR", "biais": "biais / $\\sqrt{\\mathrm{BCR}}$"}
     for ligne in range(n_lig):
         axes[ligne * n_col].set_ylabel(etiquettes[mode])
     poignees, legendes = axes[0].get_legend_handles_labels()
     fig.legend(poignees, legendes, loc="outside lower center", ncol=3, fontsize=9)
     titres = {"variance": "Variance des estimateurs et BCR",
               "rapport": "Variance des estimateurs divisée par la BCR",
-              "biais": "Biais des estimateurs, en écarts-types BCR (biais / sqrt(BCR))"}
+              "biais": "Biais des estimateurs, en écarts-types BCR (biais / $\\sqrt{\\mathrm{BCR}}$)"}
     precision = "de la moyenne (biais)" if mode == "biais" else "de la variance"
     aberrantes = f", {EPSILON:.1%} d'aberrantes" if EPSILON > 0 else ""
     fig.suptitle(f"{titres[mode]} selon le degré d ({N_C} nuages de {N_POINTS} points par degré, base {BASE}{aberrantes})\n"

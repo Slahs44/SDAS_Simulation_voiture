@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from vitesse import AutoRobust, MaximumLikelihood, Noise, Outliers, SpeedPolynomial, create_rng, generate_positions
-from vitesse.couleurs import COULEURS
+from vitesse.couleurs import COULEURS, sans_latex
 from vitesse.maximum_likelihood import basis_matrix, normal_matrix
 
 # ----------------------------------------------------------------------
@@ -61,14 +61,14 @@ NB_SIGMA_PRECISION = 3                  # barres d'erreur : ± 1, 2 ou 3 écarts
 GRAINE = None                           # None = aléatoire (graine affichée) ; un entier = reproductible
 AFFICHER = True                         # True : ouvre les fenêtres des graphiques ; False : sauvegarde seulement
 
-NOM_LMS = "moindres carrés (LMS" + (", pondérés 1/sigma_i²)" if MOINDRES_CARRES == "sigma_variable" else ")")
+NOM_LMS = "moindres carrés (LMS" + (", pondérés $1/\\sigma_i^2$)" if MOINDRES_CARRES == "sigma_variable" else ")")
 ESTIMATEURS = {                         # nom -> (couleur, style de trait, légende)
     #"lms": (COULEURS[MOINDRES_CARRES], "-", NOM_LMS),
     # "iteratif_1": (COULEURS["iteratif_1"], "--", "détection itérative, 1 itération"),
-    "iteratif": (COULEURS["iteratif"], "-", "détection itérative (après convergence)"),
+    "iteratif": (COULEURS["iteratif"], "-", "détection itérative"),
     # "ransac_sans_C": (COULEURS["ransac_sans_C"], "--", "RANSAC sans l'étape (C)"),
-    "ransac": (COULEURS["ransac"], "-", "RANSAC avec l'étape (C)"),
-    "ransac_iteratif": (COULEURS["ransac_iteratif"], "-", "RANSAC puis détection itérative"),
+    "ransac": (COULEURS["ransac"], "-", "RANSAC"),
+    "ransac_iteratif": (COULEURS["ransac_iteratif"], "-", "RANSAC puis itérative"),
     #"auto": (COULEURS["auto"], "--", "sélection automatique (3 méthodes)"),
 }
 METHODES_SELECTION = ("iteratif", "ransac", "ransac_iteratif")   # les candidats de la sélection automatique
@@ -138,7 +138,7 @@ def statistiques(c_est, c_vrai):
 
 def afficher_statistiques(legende, s, bcr):
     print("-" * 110)
-    print(f"{legende} :")
+    print(f"{sans_latex(legende)} :")
     for n in range(len(bcr)):
         print(f"  c_{n} : biais {s['biais'][n]:+.3e} ± {s['prec_biais'][n]:.1e}   "
               f"var {s['var'][n]:.3e} ± {s['prec_var'][n]:.1e} (var/BCR {s['var'][n] / bcr[n]:6.2f})   "
@@ -192,7 +192,7 @@ def main():
     print(f"{'epsilon':<42}" + "".join(f"{e:>14.0%}" for e in LISTE_EPSILON))
     print(f"{'BCR (meilleure precision possible)':<42}" + "".join(f"{r:>14.2f}" for r in rmse_bcr))
     for nom, (_, _, legende) in ESTIMATEURS.items():
-        print(f"{legende:<42}" + "".join(f"{f'{r:.2f} ± {p:.2f}':>14}" for r, p in zip(rmse[nom], prec_rmse[nom])))
+        print(f"{sans_latex(legende):<42}" + "".join(f"{f'{r:.2f} ± {p:.2f}':>14}" for r, p in zip(rmse[nom], prec_rmse[nom])))
     for nom in METHODES_SELECTION:
         print(f"{'choisi : ' + NOMS_METHODES[nom]:<42}" + "".join(f"{p:>14.0%}" for p in parts_eps[nom]))
     print(f"graine utilisee : {graine}   (pour regenerer : GRAINE = {graine})")
@@ -200,7 +200,7 @@ def main():
     # 3) Figures
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
-    reglages = f"seuil {SEUIL:g} sigma_i, tube ± {SEUIL_TUBE:g} sigma_i, p_ransac {P_RANSAC}, au plus {NB_IT_RANSAC} tirages RANSAC (graine {graine})"
+    reglages = f"seuil ${SEUIL:g}\\,\\sigma_i$, tube $\\pm {SEUIL_TUBE:g}\\,\\sigma_i$, $p_{{\\mathrm{{ransac}}}}$ = {P_RANSAC}, au plus {NB_IT_RANSAC} tirages RANSAC (graine {graine})"
     titre = f"{EPSILON:.0%} de voitures aberrantes, {reglages}"
     tracer_realisation(vrai, x, aberrants, premier_v, estimes, titre).savefig(
         dossier / "13_ransac_iteratif_realisation.png", dpi=150)
@@ -222,7 +222,7 @@ def tracer_biais(biais, prec_biais, reglages):
     decalage = {nom: 0.6 * (i - (len(ESTIMATEURS) - 1) / 2) for i, nom in enumerate(ESTIMATEURS)}   # pour ne pas superposer
     for n in range(D + 1):
         ax = axes[n]
-        ax.axhspan(-1, 1, color=COULEURS["bcr"], alpha=0.08, lw=0, label="|biais| < 1 écart-type BCR")
+        ax.axhspan(-1, 1, color=COULEURS["bcr"], alpha=0.08, lw=0, label="$|\\mathrm{biais}|$ < 1 écart-type BCR")
         ax.axhline(0, color=COULEURS["vraie"], lw=1)
         for nom, (couleur, style, legende) in ESTIMATEURS.items():
             valeur = np.array([b[n] for b in biais[nom]])
@@ -230,13 +230,13 @@ def tracer_biais(biais, prec_biais, reglages):
             ax.errorbar(pourcents + decalage[nom], valeur, yerr=barre, color=couleur, ls=style, marker="o", ms=4,
                         lw=1.5, capsize=3, label=legende)
         ax.set_yscale("symlog", linthresh=1)
-        ax.set_title(f"c_{n}")
-        ax.set_xlabel("epsilon [%]")
+        ax.set_title(f"$c_{{{n}}}$")
+        ax.set_xlabel("$\\varepsilon$ [%]")
         ax.grid(alpha=0.3, which="both")
     for ax in axes[D + 1:]:
         ax.set_visible(False)
     for ligne in range(n_lig):
-        axes[ligne * n_col].set_ylabel("biais / sqrt(BCR)")
+        axes[ligne * n_col].set_ylabel("biais / $\\sqrt{\\mathrm{BCR}}$")
     poignees, legendes = axes[0].get_legend_handles_labels()
     fig.legend(poignees, legendes, loc="outside lower center", ncols=4, fontsize=9)
     fig.suptitle(f"Biais des coefficients selon la proportion de voitures aberrantes, en écarts-types BCR "
@@ -254,10 +254,10 @@ def tracer_realisation(vrai, x, aberrants, v, estimes, titre):
                label="voitures normales")
     ax.scatter(x[aberrants], v[aberrants], s=18, c=COULEURS["aberrantes"], marker="x", linewidths=0.8, alpha=0.7,
                label=f"voitures aberrantes ({aberrants.sum()})")
-    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse v(x)")
+    ax.plot(grille, vrai.speed(grille), "-", color=COULEURS["vraie"], lw=2.5, label="vraie vitesse $v(x)$")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         ax.plot(grille, np.dot(P_grille, estimes[nom][0]), color=couleur, ls=style, lw=2, label=legende)
-    ax.set_xlabel("position x [m]")
+    ax.set_xlabel("position $x$ [m]")
     ax.set_ylabel("vitesse [km/h]")
     ax.set_title(f"Une réalisation : {titre}", fontsize=10)
     ax.grid(alpha=0.3)
@@ -275,10 +275,10 @@ def tracer_histogrammes(estimes, c_vrai, bcr, titre):
         ecart = np.sqrt(bcr[n])
         t = np.linspace(c_vrai[n] - 4 * ecart, c_vrai[n] + 4 * ecart, 200)
         ax.plot(t, np.exp(-0.5 * ((t - c_vrai[n]) / ecart) ** 2) / (ecart * np.sqrt(2 * np.pi)), ":", color=COULEURS["bcr"], lw=1.5,
-                label="Normale(c_n, BCR) : la meilleure précision possible")
-        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur c_n")
-        ax.set_title(f"c_{n} = {c_vrai[n]:.4g}")
-        ax.set_xlabel(f"ĉ_{n}")
+                label="$\\mathcal{N}(c_n, \\mathrm{BCR})$ : la meilleure précision possible")
+        ax.axvline(c_vrai[n], color=COULEURS["vraie"], ls="--", lw=1.5, label="vraie valeur $c_n$")
+        ax.set_title(f"$c_{{{n}}}$ = {c_vrai[n]:.4g}")
+        ax.set_xlabel(f"$\\hat{{c}}_{{{n}}}$")
         ax.tick_params(labelsize=8)
         ax.grid(alpha=0.3)
     axes[0, 0].set_ylabel("densité")
@@ -293,7 +293,7 @@ def tracer_balayage(rmse, prec_rmse, rmse_bcr, reglages):
     précision), et le niveau de la BCR."""
     fig, ax = plt.subplots(figsize=(10, 5.5), layout="constrained")
     pourcents = [100 * e for e in LISTE_EPSILON]
-    ax.plot(pourcents, rmse_bcr, "--", color=COULEURS["bcr"], marker="o", ms=4, lw=1.5, label="BCR : meilleure précision possible")
+    ax.plot(pourcents, rmse_bcr, "--", color=COULEURS["bcr"], marker="o", ms=4, lw=1.5, label="BCR")
     for nom, (couleur, style, legende) in ESTIMATEURS.items():
         valeur = np.array(rmse[nom])
         haut = NB_SIGMA_PRECISION * np.array(prec_rmse[nom])
@@ -301,12 +301,13 @@ def tracer_balayage(rmse, prec_rmse, rmse_bcr, reglages):
         ax.errorbar(pourcents, valeur, yerr=[bas, haut], color=couleur, ls=style, marker="o", lw=2, capsize=4,
                     label=legende)
     ax.set_yscale("log")
-    ax.set_xlabel("epsilon : proportion de voitures aberrantes [%]")
+    ax.set_xlabel("Proportion de voitures aberrantes [%]")
     ax.set_ylabel("RMSE de la courbe estimée [km/h]")
     ax.set_title(f"Erreur sur la courbe selon la proportion de voitures aberrantes ({N_TIRAGES_BALAYAGE} tirages par "
                  f"point, barres : ± {NB_SIGMA_PRECISION} écart(s)-type(s))\n{reglages}", fontsize=10)
     ax.grid(alpha=0.3, which="both")
-    ax.legend(fontsize=9)
+    # "outside ..." n'existe que pour fig.legend (avec layout="constrained") : la légende va sous le graphe
+    fig.legend(fontsize=9, loc="outside lower center", ncols=4)
     return fig
 
 

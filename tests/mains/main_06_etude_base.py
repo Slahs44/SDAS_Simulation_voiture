@@ -77,14 +77,14 @@ def tracer_nuages(base, estimes, vrais, bcr, rng, graine):
             ax.plot(estimes[:, i], estimes[:, j], "+", color="tab:red", ms=4, alpha=0.5, label="coeff estimés")
             if VISU_BCR == 1:
                 r = centre[:, None] + np.dot(np.linalg.cholesky(cov), rng.standard_normal((2, N_TIRAGES)))
-                ax.plot(r[0], r[1], "x", color="tab:blue", ms=3, alpha=0.4, label="coeff tirés selon Normale(c, BCR)")
+                ax.plot(r[0], r[1], "x", color="tab:blue", ms=3, alpha=0.4, label="coeff tirés selon $\\mathcal{N}(c, \\mathrm{BCR})$")
             elif VISU_BCR == 2:
                 ax.plot(*centre, "*", color="tab:blue", ms=9, label="vrais coefficients")
                 ax.plot(*ellipse(centre, cov), "-", color="tab:blue", lw=1.5, label="ellipse de la BCR (1 écart-type)")
                 ax.plot(*ellipse(centre, cov, 3.0), "--", color="tab:blue", lw=1.5, label="axes 3 fois plus grands")
             ax.set_box_aspect(1)
-            ax.set_xlabel(f"c_{i}")
-            ax.set_ylabel(f"c_{j}")
+            ax.set_xlabel(f"$c_{{{i}}}$")
+            ax.set_ylabel(f"$c_{{{j}}}$")
             ax.tick_params(labelsize=7)
             ax.grid(alpha=0.3)
             rho = np.corrcoef(estimes[:, i], estimes[:, j])[0, 1]
@@ -170,11 +170,11 @@ def main():
         for (a, b), r in np.ndenumerate(rho):
             ax.text(b, a, f"{r:+.2f}", ha="center", va="center", fontsize=8,
                     color="white" if abs(r) > 0.6 else "black")
-        etiquettes = [f"c_{n}" for n in range(D_ESTIME + 1)]
+        etiquettes = [f"$c_{{{n}}}$" for n in range(D_ESTIME + 1)]
         ax.set_xticks(range(D_ESTIME + 1), etiquettes)
         ax.set_yticks(range(D_ESTIME + 1), etiquettes)
-        ax.set_title(f"{base} (conditionnement de M : {cond[base]:.2g})")
-    fig.colorbar(image, ax=axes, label="corrélation empirique entre ĉ_i et ĉ_j")
+        ax.set_title(f"{base} (conditionnement de $M$ : {cond[base]:.2g})")
+    fig.colorbar(image, ax=axes, label="corrélation empirique entre $\\hat{c}_i$ et $\\hat{c}_j$")
     fig.suptitle(f"Corrélations entre coefficients estimés ({N_TIRAGES} tirages, positions {POSITIONS})")
     fig.savefig(dossier / "06_correlations.png", dpi=150)
     if AFFICHER:

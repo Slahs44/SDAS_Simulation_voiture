@@ -50,23 +50,23 @@ def main():
 
     # --- À gauche : les sigma_i ---
     ax1.hist(sigmas, bins=60, color="tab:orange", alpha=0.8)
-    ax1.axvline(ALPHA1, color="k", ls="--", lw=1.2, label=f"alpha1 = {ALPHA1}")
-    ax1.axvline(ALPHA2, color="k", ls=":", lw=1.2, label=f"alpha2 = {ALPHA2}")
-    ax1.set_xlabel("sigma_i de la voiture [km/h]")
+    ax1.axvline(ALPHA1, color="k", ls="--", lw=1.2, label=f"$\\alpha_1$ = {ALPHA1}")
+    ax1.axvline(ALPHA2, color="k", ls=":", lw=1.2, label=f"$\\alpha_2$ = {ALPHA2}")
+    ax1.set_xlabel("$\\sigma_i$ de la voiture [km/h]")
     ax1.set_ylabel("nombre de voitures")
-    ax1.set_title(f"Ecarts-types sigma_i : moyenne {moyenne_attendue}, ecart-type {ecart_type_attendu:.2f}")
+    ax1.set_title(f"Écarts-types $\\sigma_i$ : moyenne {moyenne_attendue}, écart-type {ecart_type_attendu:.2f}")
     ax1.grid(alpha=0.3)
     ax1.legend()
 
     # --- À droite : le bruit obtenu, comparé à une cloche normale de même écart-type ---
-    ax2.hist(valeurs, bins=60, density=True, color="tab:blue", alpha=0.8, label="bruit simule")
+    ax2.hist(valeurs, bins=60, density=True, color="tab:blue", alpha=0.8, label="bruit simulé")
     s_total = valeurs.std()
     grille = np.linspace(valeurs.min(), valeurs.max(), 300)
     cloche = np.exp(-grille ** 2 / (2 * s_total ** 2)) / (s_total * np.sqrt(2 * np.pi))
-    ax2.plot(grille, cloche, "r-", lw=1.5, label=f"normale de meme ecart-type ({s_total:.2f})")
+    ax2.plot(grille, cloche, "r-", lw=1.5, label=f"normale de même écart-type ({s_total:.2f})")
     ax2.set_xlabel("valeur du bruit [km/h]")
-    ax2.set_ylabel("densite")
-    ax2.set_title(f"Bruit : loi {LOI}, sigma_i dans [{ALPHA1}, {ALPHA2}]")
+    ax2.set_ylabel("densité")
+    ax2.set_title(f"Bruit : loi {LOI}, $\\sigma_i \\in [{ALPHA1}, {ALPHA2}]$")
     ax2.grid(alpha=0.3)
     ax2.legend()
 

@@ -27,11 +27,11 @@ LONGUEUR = 1500.0                       # longueur du tronçon [m]
 V0 = 40.0                               # vitesse au début du tronçon [km/h]
 VL = 35.0                               # vitesse à la fin du tronçon [km/h] (doit être <= V_LIMITE)
 V_LIMITE = 90.0                         # limite de vitesse du tronçon [km/h]
-D = 3                                   # degré du polynôme
+D = 4                                   # degré du polynôme
 COEFS_LIBRES = None                     # None = calcul automatique ; ou une liste [c2, ..., cd]
 ALPHA1, ALPHA2 = 2.0, 8.0               # plage des sigma_i [km/h] : 99,7 % des sigma_i entre ALPHA1 et ALPHA2
 N_POINTS = 10000                         # nombre de points mesurés (= de voitures) par nuage
-N_C = 100                              # nombre de répétitions du main 5 (= de nuages de points)
+N_C = 1000                              # nombre de répétitions du main 5 (= de nuages de points)
 NB_SIGMA_PRECISION = 3                  # barres d'erreur : ± 1, 2 ou 3 écarts-types (~68 %, ~95 %, ~99,7 %)
 BASE = "canonique"                      # base des polynômes pour l'estimation : "canonique" ou "legendre"
 D_ESTIME = D                            # degré utilisé pour l'estimation (essaie D-1 : un biais apparaît)
@@ -40,8 +40,8 @@ GRAINE = None                         # graine du 1er nuage ; le nuage k utilise
 AFFICHER = True                         # True : ouvre la fenêtre du graphique ; False : sauvegarde seulement
 
 ESTIMATEURS = {                         # nom -> (couleur, marqueur, légende)   (mêmes couleurs que le main 5)
-    "sigma_constant": ("tab:green", "s", "sigma constant (TP2)"),
-    "sigma_variable": ("tab:orange", "D", "sigma_i connus (pondéré 1/sigma_i²)"),
+    "sigma_constant": ("tab:green", "s", "$\\sigma$ constant"),
+    "sigma_variable": ("tab:orange", "D", "$\\sigma_i$)"),
 }
 COULEUR_BCR = "tab:blue"
 
@@ -114,20 +114,20 @@ def main():
     k = NB_SIGMA_PRECISION
     fig, axes = plt.subplots(2, n_coefs, figsize=(2.6 * n_coefs + 1.5, 8), layout="constrained", squeeze=False)
     positions = np.arange(len(ESTIMATEURS) + 1)                 # 0 : BCR, puis un estimateur par position
-    noms_axe = ["BCR"] + list(ESTIMATEURS)
+    noms_axe = ["BCR"] + [legende.split(" (")[0] for _, _, legende in ESTIMATEURS.values()]   # "$\\sigma$ constant", ...
     for n in range(n_coefs):
         haut, bas = axes[0, n], axes[1, n]
 
         # En haut : biais ± précision de la moyenne (la BCR concerne des estimateurs SANS biais : référence 0)
-        haut.axhline(0.0, color="k", lw=1, ls=":", label="biais nul")
+        haut.axhline(0.0, color="k", lw=1, ls=":")
         for p, (nom, (couleur, marqueur, legende)) in zip(positions[1:], ESTIMATEURS.items()):
             haut.errorbar(p, biais[nom][n], yerr=k * prec_biais[nom][n], fmt=marqueur, color=couleur,
                           capsize=6, lw=2, label=legende)
-        haut.set_title(f"c_{n}")
+        haut.set_title(f"$c_{{{n}}}$")
 
         # En bas : variance du nuage ± sa précision, et la BCR (point + ligne horizontale)
         bas.axhline(bcr[n, n], color=COULEUR_BCR, lw=1, ls="--")
-        bas.plot(positions[0], bcr[n, n], "o", color=COULEUR_BCR, ms=8, label="BCR (moyenne sur les nuages)")
+        bas.plot(positions[0], bcr[n, n], "o", color=COULEUR_BCR, ms=8)
         for p, (nom, (couleur, marqueur, legende)) in zip(positions[1:], ESTIMATEURS.items()):
             bas.errorbar(p, variances[nom][n], yerr=k * prec_var[nom][n], fmt=marqueur, color=couleur,
                          capsize=6, lw=2)
@@ -138,14 +138,13 @@ def main():
             ax.set_xlim(-0.6, positions[-1] + 0.6)
             ax.tick_params(axis="y", labelsize=8)
             ax.grid(axis="y", alpha=0.3)
-    axes[0, 0].set_ylabel(f"biais = moyenne - vrai\n± {k}·e.t./sqrt(N_C)")
-    axes[1, 0].set_ylabel(f"variance du nuage des ĉ_n\n± {k}·var·sqrt(2/(N_C-1))")
+    axes[0, 0].set_ylabel(f"Biais")
+    axes[1, 0].set_ylabel(f"Variance")
     poignees, legendes = axes[0, 0].get_legend_handles_labels()
     p_bcr, l_bcr = axes[1, 0].get_legend_handles_labels()
     fig.legend(poignees + p_bcr, legendes + l_bcr, loc="outside lower center", ncol=4, fontsize=9)
-    fig.suptitle(f"Monte-Carlo : {N_C} nuages de {N_POINTS} points (graines {graines[0]} à {graines[-1]}), "
-                 f"degré {D_ESTIME}, base {BASE}\nbarres d'erreur : ± {k} écart(s)-type(s) de la précision "
-                 f"du biais et de la variance")
+    fig.suptitle(f"Biais et Variance : {N_C} nuages de {N_POINTS} points (graines {graines[0]} à {graines[-1]}), "
+                 f"degré {D_ESTIME}\nbarres d'erreur : ± {k} écart(s)-type(s)")
 
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)

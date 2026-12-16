@@ -53,11 +53,11 @@ def main():
     #   c, cmap    : la couleur de chaque « + » dépend de son sigma_i (jaune = voiture peu précise)
     points = plt.scatter(x, v, s=25, c=sigmas, cmap="plasma", marker="+", linewidths=0.8, alpha=0.8,
                          label=f"mesures ({N_POINTS} voitures)")
-    plt.colorbar(points, label="sigma_i de la voiture [km/h]")
-    plt.plot(grille, poly.speed(grille), "b-", lw=2, label="vraie vitesse v(x)")
-    plt.xlabel("position x [m]")
+    plt.colorbar(points, label="$\\sigma_i$ de la voiture [km/h]")
+    plt.plot(grille, poly.speed(grille), "b-", lw=2, label="vraie vitesse $v(x)$")
+    plt.xlabel("position $x$ [m]")
     plt.ylabel("vitesse [km/h]")
-    plt.title(f"Simulation : degre {D}, bruit {LOI}, sigma_i dans [{ALPHA1}, {ALPHA2}] (graine {graine})")
+    plt.title(f"Simulation : degré {D}, bruit {LOI}, $\\sigma_i \\in [{ALPHA1}, {ALPHA2}]$ (graine {graine})")
     plt.grid(alpha=0.3)
     plt.legend()
 
