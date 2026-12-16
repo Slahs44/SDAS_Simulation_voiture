@@ -69,11 +69,10 @@ def main():
     plt.scatter(x, v, s=25, c="red", marker="+", linewidths=0.8, alpha=0.8, label=f"mesures ({N_POINTS} voitures)")
     plt.plot(grille, vrai.speed(grille), "b-", lw=2, label="vraie vitesse v(x)")
     plt.plot(grille, centre, "g--", lw=2, label=f"estimation (degre {D_ESTIME})")
-    plt.fill_between(grille, centre - demi_largeur, centre + demi_largeur, color="green", alpha=0.15,
-                 label=f"estimation ± {N_SIGMA:g} sigma global")
+    #plt.fill_between(grille, centre - demi_largeur, centre + demi_largeur, color="green", alpha=0.15, label=f"estimation ± {N_SIGMA:g} sigma global")
     plt.xlabel("position x [m]")
     plt.ylabel("vitesse [km/h]")
-    plt.title(f"Maximum de vraisemblance ({ESTIMATEUR}, base {BASE}) : sigma_i dans [{ALPHA1}, {ALPHA2}] (graine {graine})")
+    plt.title(f"Maximum de vraisemblance ({ESTIMATEUR}, base {BASE}) : $\sigma_i$ dans [{ALPHA1}, {ALPHA2}], N= {N_POINTS},\n(graine {graine})")
     plt.grid(alpha=0.3)
     plt.legend()
     dossier = Path(__file__).resolve().parents[2] / "figures"

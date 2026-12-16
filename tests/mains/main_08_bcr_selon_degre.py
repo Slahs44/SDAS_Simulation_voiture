@@ -8,6 +8,10 @@ Pour chaque degré d de 2 à D_MAX, on refait le main 7 :
 Graphe : une case par coefficient c_n ; en abscisse le degré d (c_n n'existe que si n <= d) ; en ordonnée
 (échelle log) la BCR (ligne) et la variance de chaque estimateur avec sa barre d'erreur
 ± NB_SIGMA_PRECISION · variance · sqrt(2 / (N_C - 1))  (précision de la variance calculée sur N_C nuages).
+Troisième graphe : le BIAIS de chaque coefficient selon d, en écarts-types BCR : biais_n / sqrt(BCR_n)
+(bande grise : |biais| < 1 écart-type BCR), barres ± NB_SIGMA_PRECISION · sqrt(variance / N_C) / sqrt(BCR_n)
+(précision de la moyenne des N_C valeurs ĉ_n). Si la barre croise 0, le biais n'est pas significatif.
+Echelle « symlog » : linéaire entre -1 et 1, logarithmique au-delà (utile si EPSILON > 0).
 
 Valeurs aberrantes (EPSILON, voir src/vitesse/outliers.py) : chaque voiture est aberrante avec la probabilité
 EPSILON. EPSILON = 0 : aucune, données inchangées. Si EPSILON > 0 :
@@ -113,11 +117,12 @@ def main():
 
     # 2) Deux figures, une case par coefficient c_n, abscisse = degré d :
     #    - "variance" : BCR et variance des estimateurs (échelle log : la variance grandit très vite avec d) ;
-    #    - "rapport"  : variance / BCR (même échelle pour tous : 1 = BCR atteinte, > 1 = moins précis que la BCR).
+    #    - "rapport"  : variance / BCR (même échelle pour tous : 1 = BCR atteinte, > 1 = moins précis que la BCR) ;
+    #    - "biais"    : biais / sqrt(BCR) (0 = sans biais ; |biais| < 1 = plus petit que la meilleure précision).
     dossier = Path(__file__).resolve().parents[2] / "figures"
     dossier.mkdir(exist_ok=True)
     suffixe = f"_eps{100 * EPSILON:g}" if EPSILON > 0 else ""    # pour ne pas écraser les figures sans aberrantes
-    for mode in ("variance", "rapport"):
+    for mode in ("variance", "rapport", "biais"):
         fig = tracer(mode, resultats, degres, precision_relative, graine0)
         fig.savefig(dossier / f"08_bcr_selon_degre_{mode}{suffixe}.png", dpi=150)
     if AFFICHER:
@@ -132,21 +137,14 @@ def tracer(mode, resultats, degres, precision_relative, graine0):
                              squeeze=False)
     axes = axes.ravel()
     decalage = {nom: 0.24 * (i - (len(ESTIMATEURS) - 1) / 2) for i, nom in enumerate(ESTIMATEURS)}   # pour ne pas superposer
-    k = NB_SIGMA_PRECISION
     for n in range(n_coefs):
         ax = axes[n]
         ds = [d for d in resultats if d >= n]              # degrés où le coefficient c_n existe
         bcr = np.array([resultats[d][1][n] for d in ds])
-        norme = bcr if mode == "rapport" else np.ones(len(ds))
-        ax.plot(ds, bcr / norme, "o--", color=COULEUR_BCR, lw=1.5, ms=6, label=LEGENDE_BCR)
-        for nom, (couleur, marqueur, legende) in ESTIMATEURS.items():
-            valeur = np.array([resultats[d][0][nom][n] for d in ds]) / norme
-            haut = k * precision_relative * valeur
-            bas = np.minimum(haut, 0.95 * valeur)          # échelle log : la barre ne doit pas passer sous 0
-            ax.errorbar(np.array(ds) + decalage[nom], valeur, yerr=[bas, haut], fmt=marqueur, color=couleur,
-                        capsize=4, lw=1.5, ms=5, label=legende)
-        if mode == "variance":
-            ax.set_yscale("log")
+        if mode == "biais":
+            tracer_biais(ax, n, ds, bcr, resultats, decalage)
+        else:
+            tracer_variance(ax, mode, n, ds, bcr, resultats, decalage, precision_relative)
         ax.set_xticks(degres)
         ax.set_xlim(degres[0] - 0.5, degres[-1] + 0.5)
         ax.set_title(f"c_{n}")
@@ -154,15 +152,47 @@ def tracer(mode, resultats, degres, precision_relative, graine0):
         ax.grid(alpha=0.3, which="both")
     for ax in axes[n_coefs:]:
         ax.set_visible(False)
+    etiquettes = {"variance": "variance du nuage des ĉ_n", "rapport": "variance / BCR", "biais": "biais / sqrt(BCR)"}
     for ligne in range(n_lig):
-        axes[ligne * n_col].set_ylabel("variance du nuage des ĉ_n" if mode == "variance" else "variance / BCR")
+        axes[ligne * n_col].set_ylabel(etiquettes[mode])
     poignees, legendes = axes[0].get_legend_handles_labels()
     fig.legend(poignees, legendes, loc="outside lower center", ncol=3, fontsize=9)
-    titre = "Variance des estimateurs et BCR" if mode == "variance" else "Variance des estimateurs divisée par la BCR"
+    titres = {"variance": "Variance des estimateurs et BCR",
+              "rapport": "Variance des estimateurs divisée par la BCR",
+              "biais": "Biais des estimateurs, en écarts-types BCR (biais / sqrt(BCR))"}
+    precision = "de la moyenne (biais)" if mode == "biais" else "de la variance"
     aberrantes = f", {EPSILON:.1%} d'aberrantes" if EPSILON > 0 else ""
-    fig.suptitle(f"{titre} selon le degré d ({N_C} nuages de {N_POINTS} points par degré, base {BASE}{aberrantes})\n"
-                 f"barres d'erreur : ± {k} écart(s)-type(s) de la précision de la variance, graine initiale {graine0}")
+    fig.suptitle(f"{titres[mode]} selon le degré d ({N_C} nuages de {N_POINTS} points par degré, base {BASE}{aberrantes})\n"
+                 f"barres d'erreur : ± {NB_SIGMA_PRECISION} écart(s)-type(s) de la précision {precision}, "
+                 f"graine initiale {graine0}")
     return fig
+
+
+def tracer_biais(ax, n, ds, bcr, resultats, decalage):
+    """Case du coefficient c_n : biais / sqrt(BCR) de chaque estimateur selon le degré, avec sa précision."""
+    ecart_bcr = np.sqrt(bcr)
+    ax.axhline(0, color="black", lw=1)
+    for nom, (couleur, marqueur, legende) in ESTIMATEURS.items():
+        valeur = np.array([resultats[d][2][nom][n] for d in ds]) / ecart_bcr
+        barre = NB_SIGMA_PRECISION * np.sqrt(np.array([resultats[d][0][nom][n] for d in ds]) / N_C) / ecart_bcr
+        ax.errorbar(np.array(ds) + decalage[nom], valeur, yerr=barre, fmt=marqueur, color=couleur,
+                    capsize=4, lw=1.5, ms=5, label=legende)
+    ax.set_yscale("symlog", linthresh=1)
+
+
+def tracer_variance(ax, mode, n, ds, bcr, resultats, decalage, precision_relative):
+    """Case du coefficient c_n : BCR et variance des estimateurs (mode "variance") ou variance / BCR ("rapport")."""
+    k = NB_SIGMA_PRECISION
+    norme = bcr if mode == "rapport" else np.ones(len(ds))
+    ax.plot(ds, bcr / norme, "o--", color=COULEUR_BCR, lw=1.5, ms=6, label=LEGENDE_BCR)
+    for nom, (couleur, marqueur, legende) in ESTIMATEURS.items():
+        valeur = np.array([resultats[d][0][nom][n] for d in ds]) / norme
+        haut = k * precision_relative * valeur
+        bas = np.minimum(haut, 0.95 * valeur)          # échelle log : la barre ne doit pas passer sous 0
+        ax.errorbar(np.array(ds) + decalage[nom], valeur, yerr=[bas, haut], fmt=marqueur, color=couleur,
+                    capsize=4, lw=1.5, ms=5, label=legende)
+    if mode == "variance":
+        ax.set_yscale("log")
 
 
 if __name__ == "__main__":

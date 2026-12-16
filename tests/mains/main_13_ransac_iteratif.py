@@ -63,12 +63,12 @@ AFFICHER = True                         # True : ouvre les fenêtres des graphiq
 
 NOM_LMS = "moindres carrés (LMS" + (", pondérés 1/sigma_i²)" if MOINDRES_CARRES == "sigma_variable" else ")")
 ESTIMATEURS = {                         # nom -> (couleur, style de trait, légende)
-    "lms": (COULEURS[MOINDRES_CARRES], "-", NOM_LMS),
+    #"lms": (COULEURS[MOINDRES_CARRES], "-", NOM_LMS),
     # "iteratif_1": (COULEURS["iteratif_1"], "--", "détection itérative, 1 itération"),
     "iteratif": (COULEURS["iteratif"], "-", "détection itérative (après convergence)"),
     # "ransac_sans_C": (COULEURS["ransac_sans_C"], "--", "RANSAC sans l'étape (C)"),
     "ransac": (COULEURS["ransac"], "-", "RANSAC avec l'étape (C)"),
-    #"ransac_iteratif": (COULEURS["ransac_iteratif"], "-", "RANSAC puis détection itérative"),
+    "ransac_iteratif": (COULEURS["ransac_iteratif"], "-", "RANSAC puis détection itérative"),
     #"auto": (COULEURS["auto"], "--", "sélection automatique (3 méthodes)"),
 }
 METHODES_SELECTION = ("iteratif", "ransac", "ransac_iteratif")   # les candidats de la sélection automatique
